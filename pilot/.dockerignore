@@ -1,0 +1,17 @@
+**
+!requirements.txt
+!manage.py
+!flow/
+!flow/**
+!siteconfig/
+!siteconfig/**
+!templates/
+!templates/**
+!static/
+!static/**
+!resources/
+!resources/trial-kit.zip
+!tools/
+!tools/serve_trial.py
+**/__pycache__/
+**/*.py[cod]

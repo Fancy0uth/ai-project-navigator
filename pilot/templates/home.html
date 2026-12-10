@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+
+{% block title %}{% if role == 'student' %}我的项目{% elif role == 'mentor' %}导师工作台{% else %}项目工作台{% endif %}{% endblock %}
+
+{% block content %}
+<header class="page-heading home-heading">
+  <div>
+    {% if role == 'student' %}
+      <h1>我的项目</h1>
+      <p>发起项目，查看进展，按办理指引提交材料。</p>
+    {% elif role == 'mentor' %}
+      <h1>导师工作台</h1>
+      <p>查看分配给你的项目，完成指导或评议。</p>
+    {% else %}
+      <h1>项目工作台</h1>
+      <p>查看当前项目的阶段和待办，进入项目办理。</p>
+    {% endif %}
+  </div>
+  <a class="button secondary" href="{% url 'kit' %}">下载示例资料</a>
+</header>
+
+{% if role == 'student' %}
+<section class="new-project" aria-labelledby="new-title">
+  <div>
+    <h2 id="new-title">发起项目</h2>
+    <p>先给想法起个名字。创建后可填写项目内容。</p>
+  </div>
+  <form class="new-project-form" action="{% url 'new' %}" method="post">
+    {% csrf_token %}
+    <div class="field">
+      <label for="project-title">项目名称</label>
+      <input type="text" id="project-title" name="title" maxlength="160" placeholder="例如：实验室设备预约小程序" required>
+    </div>
+    <button class="button light" type="submit">创建项目</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="panel project-list" aria-labelledby="project-list-title">
+  <div class="section-heading">
+    <div>
+      <h2 id="project-list-title">项目列表</h2>
+      <p class="muted">{{ projects|length }} 个项目</p>
+    </div>
+  </div>
+  {% if projects %}
+  <div class="roster-head" aria-hidden="true">
+    <span>项目名称</span>
+    <span>当前阶段</span>
+    <span>下一步</span>
+  </div>
+  <ul class="plain-list roster">
+    {% for item in projects %}
+    <li>
+      <a class="roster-row" href="{% url 'project' item.id %}">
+        <span class="roster-title">
+          <strong>{{ item.title }}</strong>
+          {% if item.action_count %}<span class="task-count">{{ item.action_count }} 项可办理</span>{% endif %}
+        </span>
+        <span class="roster-stage"><span class="visually-hidden">当前阶段</span><span class="stage-badge">{{ item.stage_label }}</span></span>
+        <span class="roster-next"><span class="visually-hidden">下一步</span>{{ item.next_step|default:"暂无下一步" }}</span>
+        <span class="roster-chevron" aria-hidden="true"></span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">
+    {% if role == 'student' %}
+    <h3>还没有项目</h3>
+    <p>在上方输入项目名称，即可创建第一个项目。</p>
+    {% elif role == 'mentor' %}
+    <h3>暂无分配给你的项目</h3>
+    <p>分配指导或评议任务后，项目会显示在这里。</p>
+    {% else %}
+    <h3>暂无可查看的项目</h3>
+    <p>有项目进入你的办理范围后，项目会显示在这里。</p>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

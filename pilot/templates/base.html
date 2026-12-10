@@ -1,0 +1,52 @@
+{% load static %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173f32">
+  <title>{% block title %}工作台{% endblock %} · 浦创汇</title>
+  <link rel="stylesheet" href="{% static 'app.css' %}">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <a class="brand" href="{% url 'home' %}" aria-label="浦创汇首页">
+        <span class="brand-mark" aria-hidden="true">浦</span>
+        <span class="brand-title">浦创汇</span>
+      </a>
+      <span class="masthead-divider" aria-hidden="true"></span>
+      <span class="masthead-caption">创新创业项目工作台</span>
+      {% if request.user.is_authenticated %}
+      <div class="session">
+        {% if role_label %}<span class="role-chip">{{ role_label }}</span>{% endif %}
+        <span class="session-name">{{ request.user.get_full_name|default:request.user.username }}</span>
+        <form action="{% url 'logout' %}" method="post">
+          {% csrf_token %}
+          <button class="text-button" type="submit">退出</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+  </header>
+
+  <main class="shell main" id="main" tabindex="-1">
+    {% if messages %}
+    <ul class="notices" aria-label="操作结果">
+      {% for message in messages %}
+      <li class="notice{% if message.tags %} notice-{{ message.level_tag }}{% endif %}" {% if message.level_tag == 'error' %}role="alert"{% else %}role="status"{% endif %}>
+        {{ message }}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="shell site-footer">
+    <span>创新创业管理中心</span>
+    <span>浦创汇 · v0.1 试用</span>
+  </footer>
+</body>
+</html>

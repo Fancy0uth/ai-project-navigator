@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+
+{% block title %}{{ project.title }}{% endblock %}
+
+{% block content %}
+<nav class="breadcrumbs" aria-label="当前位置">
+  <a href="{% url 'home' %}">返回工作台</a>
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">项目详情</span>
+</nav>
+
+<header class="page-heading project-heading">
+  <h1>{{ project.title }}</h1>
+  <p class="project-status">当前阶段 <span class="stage-badge">{{ project.stage_label }}</span></p>
+</header>
+
+{% if role == 'student' and project.stage == 'closed' %}
+<section class="panel detail-panel" aria-labelledby="receipt-title">
+  <h2 id="receipt-title">项目回执</h2>
+  {% if details %}
+  <dl class="details">
+    {% for label, value in details %}
+    <div>
+      <dt>{{ label }}</dt>
+      <dd>{{ value|default_if_none:"未填写" }}</dd>
+    </div>
+    {% endfor %}
+  </dl>
+  {% else %}
+  <p class="muted">项目已结案。</p>
+  {% endif %}
+</section>
+{% else %}
+<div class="project-layout">
+  <div class="project-column">
+    <section class="panel action-panel" aria-labelledby="actions-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="actions-title">当前办理</h2>
+          {% if actions|length > 1 %}<p class="muted">选择一项操作，展开对应表单。</p>{% endif %}
+        </div>
+        {% if actions %}<span class="task-count">{{ actions|length }} 项可办理</span>{% endif %}
+      </div>
+      {% if actions %}
+      <div class="action-list">
+        {% for action in actions %}
+        <details class="action" name="project-actions"{% if action.form.errors or actions|length == 1 %} open{% endif %}>
+          <summary id="action-{{ forloop.counter }}">{{ action.title }}</summary>
+          <form class="form-stack action-form" action="{% url 'act' project.id %}" method="post" enctype="multipart/form-data" aria-labelledby="action-{{ forloop.counter }}"{% if action.form.is_multipart %} aria-describedby="upload-tip-{{ forloop.counter }}"{% endif %}>
+            {% csrf_token %}
+            <input type="hidden" name="action" value="{{ action.key }}">
+            {% for hidden in action.form.hidden_fields %}
+              {{ hidden }}
+              {% if hidden.errors %}<div class="notice notice-error" role="alert">{{ hidden.errors }}</div>{% endif %}
+            {% endfor %}
+            {% if action.form.non_field_errors %}
+            <div class="notice notice-error" role="alert">{{ action.form.non_field_errors }}</div>
+            {% endif %}
+            {% for field in action.form.visible_fields %}
+            <div class="field django-field{% if field.errors %} invalid{% endif %}">{{ field.as_field_group }}</div>
+            {% endfor %}
+            {% if action.form.is_multipart %}<p class="muted upload-tip" id="upload-tip-{{ forloop.counter }}">支持常见文档、表格和图片，每个附件最多 12 MB。</p>{% endif %}
+            <div class="form-actions">
+              <button class="button primary" type="submit">{{ action.title }}</button>
+            </div>
+          </form>
+        </details>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="muted">你在此阶段暂无可办理事项。</p>
+      {% endif %}
+    </section>
+
+    {% if details %}
+    <section class="panel detail-panel" aria-labelledby="details-title">
+      <h2 id="details-title">{% if role == 'mentor' %}指导与评议资料{% else %}项目信息{% endif %}</h2>
+      <dl class="details">
+        {% for label, value in details %}
+        <div>
+          <dt>{{ label }}</dt>
+          <dd>{{ value|default_if_none:"未填写" }}</dd>
+        </div>
+        {% endfor %}
+      </dl>
+    </section>
+    {% endif %}
+
+    {% if attachments or role != 'mentor' %}
+    <section class="panel detail-panel" aria-labelledby="attachments-title">
+      <h2 id="attachments-title">项目附件</h2>
+      {% if attachments %}
+      <ul class="plain-list attachments">
+        {% for item in attachments %}
+        <li>
+          <div><strong>{{ item.label }}</strong><span>{{ item.original_name }}</span></div>
+          <a class="button secondary" href="{% url 'file' item.pk %}" aria-label="下载 {{ item.original_name }}">下载</a>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted">当前没有可下载的项目附件。</p>
+      {% endif %}
+    </section>
+    {% endif %}
+  </div>
+
+  <aside class="project-column" aria-label="项目侧栏">
+    {% if events or role != 'mentor' %}
+    <section class="panel history-panel" aria-labelledby="history-title">
+      <h2 id="history-title">{% if role == 'mentor' %}指导记录{% else %}办理记录{% endif %}</h2>
+      {% if events %}
+      <ol class="timeline">
+        {% for event in events %}
+        <li>
+          <div class="event-meta">
+            <time datetime="{{ event.created_at|date:'c' }}">{{ event.created_at|date:"Y-m-d H:i" }}</time>
+            {% if event.actor %}<span>{{ event.actor.get_full_name|default:event.actor }}</span>{% endif %}
+          </div>
+          <p>{{ event.note }}</p>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="muted">暂无办理记录。完成操作后，这里会更新。</p>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if can_clock %}
+    <details class="panel clock-panel">
+      <summary>试用日期</summary>
+      <p class="muted">设置试用中的当前日期，用于验证按时间触发的规则。</p>
+      <form class="form-stack" action="{% url 'clock' project.id %}" method="post">
+        {% csrf_token %}
+        <div class="field">
+          <label for="clock-date">模拟日期</label>
+          <input type="date" name="date" id="clock-date" value="{{ clock_date|date:'Y-m-d'|default:clock_date }}" required>
+        </div>
+        <button class="button secondary" type="submit">更新试用日期</button>
+      </form>
+    </details>
+    {% endif %}
+  </aside>
+</div>
+{% endif %}
+{% endblock %}

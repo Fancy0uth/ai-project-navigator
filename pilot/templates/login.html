@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+
+{% block title %}登录{% endblock %}
+
+{% block content %}
+<div class="entry-layout">
+  <section class="entry-story" aria-labelledby="entry-title">
+    <div>
+      <p class="entry-owner">创新创业管理中心</p>
+      <h1 id="entry-title">从一个想法<br>到一个项目</h1>
+      <p class="entry-description">提交你的创新创业想法，在同一处跟进项目进度、协作反馈和阶段成果。</p>
+    </div>
+    <ol class="handoff" aria-label="项目协作角色">
+      <li><strong>学生</strong><span>提交想法与材料</span></li>
+      <li><strong>中心老师</strong><span>跟进与办理</span></li>
+      <li><strong>导师</strong><span>参与指导与评议</span></li>
+    </ol>
+  </section>
+
+  <section class="panel login-panel" aria-labelledby="login-title">
+    <h2 id="login-title">登录工作台</h2>
+    <p class="muted">使用分配给你的账号登录。</p>
+    {% if error %}<p class="notice notice-error" id="login-error" role="alert">{{ error }}</p>{% endif %}
+    {% if form.non_field_errors %}<div class="notice notice-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    <form class="form-stack" method="post" {% if error %}aria-describedby="login-error"{% endif %}>
+      {% csrf_token %}
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+      <div class="field">
+        <label for="id_username">账号</label>
+        <input type="text" name="username" id="id_username" value="{{ request.POST.username|default:'' }}" autocomplete="username" maxlength="150" required>
+        {{ form.username.errors }}
+      </div>
+      <div class="field">
+        <label for="id_password">密码</label>
+        <input type="password" name="password" id="id_password" autocomplete="current-password" required>
+        {{ form.password.errors }}
+      </div>
+      <button class="button primary login-submit" type="submit">登录</button>
+    </form>
+    {% if demo_quick and demo_accounts %}<a class="login-trial-link" href="#trial-signin">查看本机试用入口</a>{% endif %}
+  </section>
+</div>
+
+{% if demo_quick and demo_accounts %}
+<section class="panel trials-panel" id="trial-signin" aria-labelledby="trials-title">
+  <div class="section-heading">
+    <div>
+      <h2 id="trials-title">本机试用入口</h2>
+      <p class="muted">选择一个身份进入对应工作台。</p>
+    </div>
+  </div>
+  {% regroup demo_accounts by group as groups %}
+  <div class="trial-groups">
+    {% for group in groups %}
+    <section class="trial-group" aria-labelledby="trial-group-{{ forloop.counter }}">
+      <h3 id="trial-group-{{ forloop.counter }}">{{ group.grouper }}</h3>
+      <ul class="plain-list">
+        {% for account in group.list %}
+        <li>
+          <form action="{% url 'quick' %}" method="post">
+            {% csrf_token %}
+            <button class="trial-account" type="submit" name="username" value="{{ account.username }}" aria-label="以{{ account.label }}身份进入工作台">
+              <span>{{ account.label }}</span><span class="trial-account-enter" aria-hidden="true">进入</span>
+            </button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
