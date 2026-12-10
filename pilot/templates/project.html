@@ -74,7 +74,7 @@
 
     {% if details %}
     <section class="panel detail-panel" aria-labelledby="details-title">
-      <h2 id="details-title">{% if role == 'mentor' %}指导与评议资料{% else %}项目信息{% endif %}</h2>
+      <h2 id="details-title">{% if role == 'mentor' %}评审与指导资料{% else %}项目信息{% endif %}</h2>
       <dl class="details">
         {% for label, value in details %}
         <div>
@@ -108,7 +108,7 @@
   <aside class="project-column" aria-label="项目侧栏">
     {% if events or role != 'mentor' %}
     <section class="panel history-panel" aria-labelledby="history-title">
-      <h2 id="history-title">{% if role == 'mentor' %}指导记录{% else %}办理记录{% endif %}</h2>
+      <h2 id="history-title">{% if role == 'mentor' %}导师办理记录{% else %}办理记录{% endif %}</h2>
       {% if events %}
       <ol class="timeline">
         {% for event in events %}

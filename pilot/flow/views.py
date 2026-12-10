@@ -28,7 +28,7 @@ def local_quick(request):
 def login_data(request,error=''):
     accounts=[{'username':n,'label':label,'group':('学生' if r=='student' else '导师' if r=='mentor' else '中心老师')} for n,r,label in ACCOUNTS]
     accounts.sort(key=lambda a:['学生','中心老师','导师'].index(a['group']))
-    return dict(error=error,demo_quick=local_quick(request),demo_accounts=accounts)
+    return dict(center_people=settings.CENTER_PEOPLE,error=error,demo_quick=local_quick(request),demo_accounts=accounts)
 @never_cache
 @require_http_methods(['GET','POST'])
 def signin(request):
@@ -60,9 +60,17 @@ def visible(u):
     if r in ROLES:return Project.objects.exclude(stage='draft')
     return Project.objects.none()
 def is_receipt(p,u):return who(u)=='student' and p.stage=='closed'
+class MentorForm(forms.Form):
+    mentor=forms.ModelChoiceField(label='本项目导师',queryset=User.objects.filter(is_active=True,groups__name='mentor').order_by('username'))
+    def __init__(self,*args,**kwargs):
+        super().__init__(*args,**kwargs)
+        self.fields['mentor'].label_from_instance=lambda u:u.get_full_name() or u.username
+def may_assign(p,u):
+    return who(u) in ('xiaoya','wenhui') and p.stage not in ('draft','closed','archived','graduating') and not p.mentor_id
 def tasks(p,u):
     if is_receipt(p,u):return []
-    result=(life.actions(p,u) if who(u)!='mentor' else [])+support.actions(p,u)
+    result=(life.actions(p,u) if who(u)!='mentor' or is_project_mentor(p,u) else [])+support.actions(p,u)
+    if may_assign(p,u):result.append(dict(key='assign_project_mentor',title='指定本项目导师',form=MentorForm()))
     for idx,item in enumerate(result):item['form'].auto_id=f"{item['key']}_{idx}_%s"
     return result
 @never_cache
@@ -76,7 +84,7 @@ def home(request):
         first=((acts[0].get('task_title') or acts[0]['title']) if acts else ('查看结项回执' if is_receipt(p,u) else '查看办理记录'))
         items.append(dict(id=p.pk,title=p.title,stage_label=p.stage_label,next_step=first,action_count=len(ids)))
     items.sort(key=lambda i: (not i['action_count'],-i['id']))
-    return render(request,'home.html',dict(projects=items,**role_context(u)))
+    return render(request,'home.html',dict(projects=items,center_people=settings.CENTER_PEOPLE,**role_context(u)))
 @require_POST
 @login_required
 def new(request):
@@ -94,13 +102,13 @@ def attachments_for(p,u):
 def project_view(request,pk):
     u=request.user;p=get_object_or_404(visible(u),pk=pk)
     if is_receipt(p,u):
-        details=[('结项回执','本项目已由 Director 决定毕业，并由 Wenhui 最终确认结项。试用中学生结项后只显示回执。')]
+        details=[('结项回执','本项目已由项目导师决定毕业，并由文慧老师最终确认结项。试用中学生结项后只显示回执。')]
         events=[];attachments=[]
     else:
-        details=(life.details(p,u) if who(u)!='mentor' else [])+support.details(p,u)
+        details=(life.details(p,u) if who(u)!='mentor' or is_project_mentor(p,u) else [])+support.details(p,u)
         events=[] if who(u)=='mentor' else Event.objects.filter(project=p).select_related('actor').order_by('-pk')
         attachments=attachments_for(p,u).order_by('-pk')
-    return render(request,'project.html',dict(project=p,actions=tasks(p,u),details=details,events=events,attachments=attachments,can_clock=who(u) in ('wenhui','director') and p.stage in ('pre','incubation','extended','angel'),clock_date=current_day(p).isoformat(),**role_context(u)))
+    return render(request,'project.html',dict(project=p,actions=tasks(p,u),details=details,events=events,attachments=attachments,can_clock=(who(u)=='wenhui' or is_project_mentor(p,u)) and p.stage in ('pre','incubation','extended','angel'),clock_date=current_day(p).isoformat(),**role_context(u)))
 @require_POST
 @login_required
 def act(request,pk):
@@ -110,7 +118,14 @@ def act(request,pk):
             p=get_object_or_404(Project.objects.select_for_update().filter(pk__in=visible(u).values('pk')),pk=pk)
             if is_receipt(p,u):raise PermissionDenied
             key=request.POST.get('action','')
-            if key.startswith('life_') and who(u)!='mentor': fn=life.perform
+            if key=='assign_project_mentor':
+                if not may_assign(p,u):raise PermissionDenied
+                form=MentorForm(request.POST)
+                if not form.is_valid():raise ValidationError('请选择在册导师。')
+                p.mentor=form.cleaned_data['mentor'];p.save(update_fields=['mentor'])
+                log(p,u,'指定项目导师：'+(p.mentor.get_full_name() or p.mentor.username))
+                messages.success(request,'项目导师已指定。');return redirect('project',pk=p.pk)
+            if key.startswith('life_') and (who(u)!='mentor' or is_project_mentor(p,u)): fn=life.perform
             elif key.startswith('support_'):fn=support.perform
             else:raise PermissionDenied
             fn(p,u,key,request.POST,request.FILES)
@@ -120,9 +135,9 @@ def act(request,pk):
 @require_POST
 @login_required
 def clock(request,pk):
-    if who(request.user) not in ('wenhui','director'):raise PermissionDenied
     with transaction.atomic():
-        p=get_object_or_404(visible(request.user).select_for_update(),pk=pk)
+        p=get_object_or_404(Project.objects.select_for_update(),pk=pk)
+        if who(request.user)!='wenhui' and not is_project_mentor(p,request.user):raise PermissionDenied
         if p.stage not in ('pre','incubation','extended','angel'):raise PermissionDenied
         try:day=date.fromisoformat(request.POST.get('date',''))
         except ValueError:messages.error(request,'请选择有效的演示日期。');return redirect('project',pk=pk)

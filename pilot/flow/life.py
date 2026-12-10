@@ -8,7 +8,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from .core import Project, current_day, log, role, save_file, validate_file
+from .core import Project, current_day, is_project_mentor, log, role, save_file, validate_file
 from .life_models import Application, Closure, CommitteeDecision, Funding, PitchRound, Review, Signing
 from .support import open_requests
 
@@ -39,7 +39,11 @@ class PitchScheduleForm(forms.Form):
 
 
 class PitchDecisionForm(forms.Form):
-    decision = forms.ChoiceField(label="Pitch 会议决定", choices=PitchRound.Decision.choices)
+    decision = forms.ChoiceField(
+        label="Pitch 会议决定",
+        choices=PitchRound.Decision.choices,
+        help_text="试用中由小亚录入 Pitch 会议的集体决定。",
+    )
     rationale = note_field("会议依据或补件要求")
 
 
@@ -56,7 +60,10 @@ class SignatureForm(forms.Form):
 
 
 class ContractForm(forms.Form):
-    signed = forms.BooleanField(label="双方已完成线下签署")
+    signed = forms.BooleanField(
+        label="双方已完成线下签署",
+        help_text="试用中由文慧核对线下签署事实并代登记。",
+    )
     contract_date = date_field("合同日期")
     check_note = note_field("签署材料核对意见", required=False)
 
@@ -129,7 +136,11 @@ class AngelDatesForm(forms.Form):
 
 
 class CommitteeForm(AngelDatesForm):
-    decision = forms.ChoiceField(label="投资委员会决定", choices=(("approve", "准入"), ("decline", "暂不准入")))
+    decision = forms.ChoiceField(
+        label="投资委员会决定",
+        choices=(("approve", "准入"), ("decline", "暂不准入")),
+        help_text="试用中由文慧录入投资委员会的集体决定。",
+    )
     rationale = note_field("委员会决定依据")
     six_on = date_field("已确定的六个月正式评审日期（可稍后登记）", required=False)
     twelve_on = date_field("已确定的十二个月正式评审日期（可稍后登记）", required=False)
@@ -172,7 +183,7 @@ def _submit(project, user, data):
     pitch = PitchRound.objects.create(project=project, number=1)
     pitch.materials.add(application.ppt_id, application.team_id)
     _change_stage(project, "submitted")
-    log(project, user, "已正式提交入孵申请，待晓亚安排 Pitch。")
+    log(project, user, "已正式提交入孵申请，待小亚安排 Pitch。")
 
 
 def _schedule_pitch(project, user, data):
@@ -183,7 +194,7 @@ def _schedule_pitch(project, user, data):
     pitch.scheduled_by = user
     pitch.save(update_fields=["scheduled_at", "scheduled_by"])
     _change_stage(project, "pitch")
-    log(project, user, f"晓亚安排第 {pitch.number} 轮 Pitch，时间 {_time(pitch.scheduled_at)}。")
+    log(project, user, f"小亚安排第 {pitch.number} 轮 Pitch，时间 {_time(pitch.scheduled_at)}。")
 
 
 def _decide_pitch(project, user, data):
@@ -201,7 +212,7 @@ def _decide_pitch(project, user, data):
         PitchRound.Decision.STOP: "archived",
     }[pitch.decision]
     _change_stage(project, next_stage)
-    log(project, user, f"代录第 {pitch.number} 轮 Pitch 会议决定「{pitch.get_decision_display()}」。{pitch.rationale}")
+    log(project, user, f"小亚代录第 {pitch.number} 轮 Pitch 会议集体决定「{pitch.get_decision_display()}」。{pitch.rationale}")
 
 
 def _submit_revision(project, user, data):
@@ -213,7 +224,7 @@ def _submit_revision(project, user, data):
         if uploaded:
             pitch.materials.add(save_file(project, user, uploaded, f"第 {pitch.number} 轮 Pitch 补件"))
     _change_stage(project, "submitted")
-    log(project, user, f"已提交第 {pitch.number} 轮 Pitch 补件，待晓亚排会。{pitch.student_note}")
+    log(project, user, f"已提交第 {pitch.number} 轮 Pitch 补件，待小亚排会。{pitch.student_note}")
 
 
 def _submit_signing(project, user, data):
@@ -225,7 +236,7 @@ def _submit_signing(project, user, data):
         budget=save_file(project, user, data["budget"], "资金使用计划"),
         members=save_file(project, user, data["members"], "签署成员信息"),
     )
-    log(project, user, "已提交签署材料，待中心负责人核对并登记合同日。")
+    log(project, user, "已提交签署材料，试用中由文慧核对并代登记合同日。")
 
 
 def _register_contract(project, user, data):
@@ -240,7 +251,7 @@ def _register_contract(project, user, data):
     project.stage = "pre"
     project.save(update_fields=["contract_date", "stage"])
     Funding.objects.create(project=project, kind=Funding.Kind.PRE, amount=10000)
-    log(project, user, f"签署材料已核对归档，登记合同日 {project.contract_date}，项目进入预孵化。{signing.check_note}")
+    log(project, user, f"签署材料已核对归档，文慧代登记合同日 {project.contract_date}，项目进入预孵化。{signing.check_note}")
 
 
 ANGEL_KINDS = (Review.Kind.ANGEL_SIX, Review.Kind.ANGEL_TWELVE)
@@ -298,7 +309,7 @@ def _schedule_review(project, user, review, data):
     review.save(update_fields=[
         "proposed_at", "proposed_by", "student_confirmed_at", "director_confirmed_at", "director_confirmed_by",
     ])
-    log(project, user, f"提出{review.get_kind_display()}时间 {_time(review.proposed_at)}，待学生和 Director 分别确认。")
+    log(project, user, f"提出{review.get_kind_display()}时间 {_time(review.proposed_at)}，待学生和项目导师分别确认。")
 
 
 def _confirm_review_student(project, user, review, data):
@@ -307,18 +318,18 @@ def _confirm_review_student(project, user, review, data):
     log(project, user, f"学生确认{review.get_kind_display()}时间。")
 
 
-def _confirm_review_director(project, user, review, data):
+def _confirm_review_mentor(project, user, review, data):
     review.director_confirmed_by = user
     review.director_confirmed_at = timezone.now()
     review.save(update_fields=["director_confirmed_by", "director_confirmed_at"])
-    log(project, user, f"Director 确认{review.get_kind_display()}时间。")
+    log(project, user, f"项目导师确认{review.get_kind_display()}时间。")
 
 
 def _organize_review(project, user, review, data):
     review.organized_at = timezone.now()
     review.organized_by = user
     review.save(update_fields=["organized_at", "organized_by"])
-    log(project, user, f"Wenhui 已组织{review.get_kind_display()}。")
+    log(project, user, f"文慧已组织{review.get_kind_display()}。")
 
 
 def _decide_review(project, user, review, data):
@@ -343,7 +354,7 @@ def _decide_review(project, user, review, data):
         _change_stage(project, "extended")
     elif decision == Review.Decision.GRADUATE:
         _change_stage(project, "graduating")
-    log(project, user, f"Director 记录{review.get_kind_display()}决定「{review.get_decision_display()}」。{review.rationale}")
+    log(project, user, f"项目导师记录{review.get_kind_display()}决定「{review.get_decision_display()}」。{review.rationale}")
 
 
 def _committee(project, user, data):
@@ -356,7 +367,7 @@ def _committee(project, user, data):
         Funding.objects.create(project=project, kind=Funding.Kind.ANGEL, amount=100000, equity=2)
         _change_stage(project, "angel")
     decision = "准入" if approved else "暂不准入"
-    log(project, user, f"代录投资委员会天使轮决定「{decision}」。{data['rationale']}")
+    log(project, user, f"文慧代录投资委员会天使轮集体决定「{decision}」。{data['rationale']}")
     if approved and data["six_on"]:
         _angel_dates(project, user, data)
 
@@ -373,7 +384,7 @@ def _close(project, user, data):
         raise PermissionDenied
     Closure.objects.create(project=project, review=review, checked_by=user, check_note=data["check_note"])
     _change_stage(project, "closed")
-    log(project, user, f"Wenhui 完成最后核对，确认项目结项。{data['check_note']}")
+    log(project, user, f"文慧完成最后核对，确认项目结项。{data['check_note']}")
 
 
 @dataclass(frozen=True)
@@ -394,21 +405,20 @@ def _base_actions(project, actor):
         yield Action("life_submit", "正式提交入孵申请", forms.Form, _submit)
     if stage == "submitted" and actor == "xiaoya":
         yield Action("life_schedule_pitch", "安排 Pitch", PitchScheduleForm, _schedule_pitch)
-    if stage == "pitch" and actor == "pitch":
-        yield Action("life_pitch_decide", "代录 Pitch 会议决定", PitchDecisionForm, _decide_pitch)
+    if stage == "pitch" and actor == "xiaoya":
+        yield Action("life_pitch_decide", "小亚代录 Pitch 会议决定", PitchDecisionForm, _decide_pitch)
     if stage == "revision" and actor == "student":
         yield Action("life_submit_revision", "提交本轮补件", RevisionForm, _submit_revision)
     if stage == "passed":
         has_signing = Signing.objects.filter(project=project).exists()
         if actor == "student" and not has_signing:
             yield Action("life_submit_signing", "提交签署材料", SignatureForm, _submit_signing)
-        if actor == "lead" and has_signing:
-            yield Action("life_register_contract", "核对归档并登记合同日", ContractForm, _register_contract)
-    if stage == "incubation":
-        if actor == "wenhui" and not _stage_reviews(project).exists():
+        if actor == "wenhui" and has_signing:
+            yield Action("life_register_contract", "文慧核对归档并登记合同日", ContractForm, _register_contract)
+    if stage == "incubation" and actor == "wenhui":
+        if not _stage_reviews(project).exists():
             yield Action("life_schedule_followup", "登记后续阶段复核日期", FollowupForm, _followup)
-        if actor == "committee":
-            yield Action("life_committee_decide", "代录投资委员会准入决定", CommitteeForm, _committee)
+        yield Action("life_committee_decide", "文慧代录投资委员会准入决定", CommitteeForm, _committee)
     if stage == "angel" and actor == "wenhui" and not project.reviews.filter(kind__in=ANGEL_KINDS).exists():
         yield Action("life_angel_dates", "登记天使轮正式评审日期", AngelDatesForm, _angel_dates)
     if stage == "graduating" and actor == "wenhui":
@@ -417,13 +427,13 @@ def _base_actions(project, actor):
 
 
 def _review_actions(project, actor):
-    if project.stage not in ACTIVE_REVIEW_STAGES or actor not in ("director", "student", "wenhui"):
+    if project.stage not in ACTIVE_REVIEW_STAGES or actor not in ("mentor", "student", "wenhui"):
         return
     for review in _stage_reviews(project).filter(activated_on__isnull=False, due_on__lte=current_day(project)):
         initial = {"review_id": review.pk}
         label = review.get_kind_display()
         if review.organized_at:
-            if actor == "director":
+            if actor == "mentor":
                 form = ReviewDecisionForm
                 if review.kind in ANGEL_KINDS:
                     form = AngelReviewDecisionForm
@@ -431,7 +441,7 @@ def _review_actions(project, actor):
                     form = IncubationReviewDecisionForm
                 yield Action("life_review_decide", f"记录{label}决定", form, _decide_review, initial, review)
             continue
-        if actor == "director":
+        if actor == "mentor":
             title = "调整" if review.proposed_at else "提出"
             schedule_initial = {**initial, "meeting_at": review.proposed_at}
             yield Action("life_review_schedule", f"{title}{label}时间", ReviewScheduleForm, _schedule_review, schedule_initial, review)
@@ -441,8 +451,8 @@ def _review_actions(project, actor):
         time = _time(review.proposed_at)
         if actor == "student" and not review.student_confirmed_at:
             yield Action("life_review_confirm_student", f"学生确认{label}时间 · {time}", ReviewConfirmationForm, _confirm_review_student, confirmation, review)
-        if actor == "director" and not review.director_confirmed_at:
-            yield Action("life_review_confirm_director", f"Director 确认{label}时间 · {time}", ReviewConfirmationForm, _confirm_review_director, confirmation, review)
+        if actor == "mentor" and not review.director_confirmed_at:
+            yield Action("life_review_confirm_mentor", f"项目导师确认{label}时间 · {time}", ReviewConfirmationForm, _confirm_review_mentor, confirmation, review)
         if actor == "wenhui" and review.student_confirmed_at and review.director_confirmed_at:
             yield Action("life_review_organize", f"确认组织{label} · {time}", ReviewConfirmationForm, _organize_review, confirmation, review)
 
@@ -452,6 +462,8 @@ def _actions(project, user):
         return
     actor = role(user)
     if actor == "student" and project.student_id != user.pk:
+        return
+    if actor == "mentor" and not is_project_mentor(project, user):
         return
     if actor == "wenhui" and user.get_username() != getattr(settings, "PILOT_WENHUI_USERNAME", "wenhui"):
         return
@@ -505,7 +517,12 @@ def _file(attachment):
 
 
 def details(project, user):
-    if not user.is_authenticated or role(user) == "student" and user.pk != project.student_id:
+    if not user.is_authenticated:
+        return []
+    actor = role(user)
+    if actor == "student" and user.pk != project.student_id:
+        return []
+    if actor == "mentor" and not is_project_mentor(project, user):
         return []
     rows = []
     application = Application.objects.filter(project=project).first()
@@ -547,7 +564,7 @@ def details(project, user):
         if review.proposed_at:
             status.append(f"会议时间 {_time(review.proposed_at)}")
             status.append(f"学生 {_time(review.student_confirmed_at)}" if review.student_confirmed_at else "学生待确认")
-            status.append(f"Director {_time(review.director_confirmed_at)}" if review.director_confirmed_at else "Director 待确认")
+            status.append(f"项目导师 {_time(review.director_confirmed_at)}" if review.director_confirmed_at else "项目导师待确认")
         elif review.activated_on and applicable:
             status.append("待提出会议时间")
         elif applicable:

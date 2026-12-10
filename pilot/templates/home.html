@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{% if role == 'student' %}我的项目{% elif role == 'mentor' %}导师工作台{% else %}项目工作台{% endif %}{% endblock %}
+{% block title %}{% if role == 'student' %}我的项目{% elif role == 'mentor' %}导师工作台{% else %}中心老师工作台{% endif %}{% endblock %}
 
 {% block content %}
 <header class="page-heading home-heading">
@@ -10,9 +10,9 @@
       <p>发起项目，查看进展，按办理指引提交材料。</p>
     {% elif role == 'mentor' %}
       <h1>导师工作台</h1>
-      <p>查看分配给你的项目，完成指导或评议。</p>
+      <p>查看已分配的项目和指导事项。项目导师可办理评审与毕业决定，审批天使月报。</p>
     {% else %}
-      <h1>项目工作台</h1>
+      <h1>中心老师工作台</h1>
       <p>查看当前项目的阶段和待办，进入项目办理。</p>
     {% endif %}
   </div>
@@ -71,7 +71,7 @@
     <p>在上方输入项目名称，即可创建第一个项目。</p>
     {% elif role == 'mentor' %}
     <h3>暂无分配给你的项目</h3>
-    <p>分配指导或评议任务后，项目会显示在这里。</p>
+    <p>分配项目或指导事项后，项目会显示在这里。</p>
     {% else %}
     <h3>暂无可查看的项目</h3>
     <p>有项目进入你的办理范围后，项目会显示在这里。</p>

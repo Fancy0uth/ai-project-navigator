@@ -22,9 +22,9 @@ class TrialJourneyTests(TestCase):
     def setUpTestData(cls):
         cls.users = {}
         for username in (
-            "student", "student2", "xiaoya", "pitch", "lead", "wenhui", "director", "mentor", "mentor2",
+            "student", "student2", "xiaoya", "wenhui", "mentor", "mentor2", "unassigned_mentor",
         ):
-            role = {"student2": "student", "mentor2": "mentor"}.get(username, username)
+            role = {"student2": "student", "mentor2": "mentor", "unassigned_mentor": "mentor"}.get(username, username)
             group, _ = Group.objects.get_or_create(name=role)
             user = get_user_model().objects.create_user(username=username, password=cls.password)
             user.groups.add(group)
@@ -81,12 +81,18 @@ class TrialJourneyTests(TestCase):
         self.post_action(project, "life_submit")
         self.assertEqual(project.stage, "submitted")
         self.assertEqual(self.client.post(self.url(project, "act"), {"action": "life_submit"}).status_code, 403)
+        self.login("xiaoya")
+        response = self.client.post(self.url(project, "act"), {
+            "action": "assign_project_mentor", "mentor": self.users["mentor"].pk,
+        })
+        self.assertRedirects(response, self.url(project), fetch_redirect_response=False)
+        project.refresh_from_db()
+        self.assertEqual(project.mentor, self.users["mentor"])
 
         for round_number, decision in enumerate(("revise", "revise", "pass"), start=1):
             self.login("xiaoya")
             self.assertContains(self.client.get(reverse("home")), title)
             self.post_action(project, "life_schedule_pitch", {"meeting_at": f"2026-04-{round_number:02d}T14:00"})
-            self.login("pitch")
             rationale = f"第 {round_number} 轮会议理由"
             self.post_action(project, "life_pitch_decide", {"decision": decision, "rationale": rationale})
             self.login("student")
@@ -107,7 +113,7 @@ class TrialJourneyTests(TestCase):
             "budget": self.upload("用款.xlsx"),
             "members": self.upload("成员.pdf"),
         })
-        self.login("lead")
+        self.login("wenhui")
         self.post_action(project, "life_register_contract", {
             "signed": "on", "contract_date": "2026-04-10", "check_note": "双方签署已核对",
         })
@@ -138,13 +144,13 @@ class TrialJourneyTests(TestCase):
         self.login("wenhui")
         self.assertEqual(self.client.post(self.url(project, "act"), {"action": "life_close"}).status_code, 403)
         self.post_action(project, "support_assign", {
-            "request_id": guidance.pk, "mentor": self.users["mentor"].pk, "material_version": 1,
+            "request_id": guidance.pk, "mentor": self.users["mentor2"].pk, "material_version": 1,
             "note": "请评估实验设计", "share_attachment": "on",
         })
         assignment = guidance.guidance.get()
         shared_file = guidance.materials.get().attachment
         private_file = venue.materials.get().attachment
-        self.login("mentor2")
+        self.login("unassigned_mentor")
         self.assertNotContains(self.client.get(reverse("home")), title)
         self.assertEqual(self.client.get(self.url(project)).status_code, 404)
         self.assertEqual(self.client.get(reverse("file", args=(shared_file.pk,))).status_code, 404)
@@ -153,7 +159,7 @@ class TrialJourneyTests(TestCase):
             "note": "未指派导师不可反馈",
         }).status_code, 404)
 
-        self.login("mentor")
+        self.login("mentor2")
         mentor_page = self.client.get(self.url(project))
         self.assertContains(mentor_page, "请评估实验设计")
         self.assertContains(mentor_page, "共享实验说明.txt")
@@ -187,9 +193,9 @@ class TrialJourneyTests(TestCase):
         for _ in range(2):
             self.assertRedirects(self.client.post(clock_url, {"date": "2026-07-10"}), self.url(project))
         review = project.reviews.get()
-        self.login("director")
+        self.login("mentor")
         self.post_action(project, "life_review_schedule", {"review_id": review.pk, "meeting_at": "2026-07-10T15:00"})
-        self.post_action(project, "life_review_confirm_director", {"review_id": review.pk})
+        self.post_action(project, "life_review_confirm_mentor", {"review_id": review.pk})
         self.login("wenhui")
         self.assertNotContains(self.client.get(self.url(project)), "确认组织三个月复核")
         self.assertEqual(self.client.post(self.url(project, "act"), {
@@ -199,7 +205,15 @@ class TrialJourneyTests(TestCase):
         self.post_action(project, "life_review_confirm_student", {"review_id": review.pk})
         self.login("wenhui")
         self.post_action(project, "life_review_organize", {"review_id": review.pk})
-        self.login("director")
+        self.login("mentor2")
+        guidance_only = self.client.get(self.url(project))
+        self.assertEqual(guidance_only.status_code, 200)
+        self.assertNotIn("life_review_decide", {action["key"] for action in guidance_only.context["actions"]})
+        self.assertEqual(self.client.post(self.url(project, "act"), {
+            "action": "life_review_decide", "review_id": review.pk, "decision": "graduate",
+            "rationale": "指导导师没有阶段评审权限",
+        }).status_code, 403)
+        self.login("mentor")
         self.post_action(project, "life_review_decide", {
             "review_id": review.pk, "decision": "graduate", "rationale": "试验验证完成且具备毕业条件",
         })

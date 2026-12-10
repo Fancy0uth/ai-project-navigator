@@ -14,10 +14,10 @@ class SupportRequest(models.Model):
 
     class Status(models.TextChoices):
         DRAFT = "draft", "草稿"
-        SUBMITTED = "submitted", "待 Wenhui 办理"
+        SUBMITTED = "submitted", "待 文慧 办理"
         SUPPLEMENT = "supplement", "待学生补件"
         MENTOR = "mentor", "待导师反馈"
-        HANDLING = "handling", "待 Wenhui 落实"
+        HANDLING = "handling", "待 文慧 落实"
         IMPLEMENTED = "implemented", "已落实"
         REJECTED = "rejected", "审批未通过"
 
@@ -57,7 +57,7 @@ class SupportRecord(models.Model):
         SUBMIT = "submit", "正式提交"
         RETURN = "return", "要求补件"
         SUPPLEMENT = "supplement", "补交材料"
-        REPLY = "reply", "Wenhui 回复"
+        REPLY = "reply", "文慧 回复"
         ASSIGN = "assign", "指派导师"
         FEEDBACK = "feedback", "导师提交反馈"
         APPROVE = "approve", "正式批准"
@@ -99,7 +99,7 @@ class GuidanceAssignment(models.Model):
 class MonthlyReport(models.Model):
     class Status(models.TextChoices):
         SUBMITTED = "submitted", "已提交"
-        PENDING = "pending", "待 Director 审批"
+        PENDING = "pending", "待 项目导师 审批"
         APPROVED = "approved", "审批通过"
         REJECTED = "rejected", "审批未通过"
 

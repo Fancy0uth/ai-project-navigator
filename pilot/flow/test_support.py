@@ -22,10 +22,10 @@ class SupportWorkflowTests(TestCase):
             "other": "student",
             "wenhui": "wenhui",
             "substitute": "wenhui",
-            "director": "director",
             "mentor": "mentor",
+            "temp_mentor": "mentor",
             "other_mentor": "mentor",
-            "staff": "staff",
+            "xiaoya": "xiaoya",
         }
         for username, role in accounts.items():
             user = get_user_model().objects.create_user(username=username)
@@ -33,7 +33,8 @@ class SupportWorkflowTests(TestCase):
             user.groups.add(group)
             setattr(cls, username, user)
         cls.project = Project.objects.create(
-            student=cls.student, title="试用项目", stage="pre", contract_date=date(2026, 4, 10)
+            student=cls.student, mentor=cls.mentor, title="试用项目",
+            stage="pre", contract_date=date(2026, 4, 10),
         )
 
     def setUp(self):
@@ -43,11 +44,11 @@ class SupportWorkflowTests(TestCase):
         settings.enable()
         self.addCleanup(settings.disable)
 
-    def perform(self, user, action, data, attachment=None):
+    def perform(self, user, action, data, attachment=None, *, project=None):
         files = {}
         if attachment:
             files["attachment"] = SimpleUploadedFile(attachment, b"pilot attachment", content_type="text/plain")
-        support.perform(self.project, user, f"support_{action}", data, files)
+        support.perform(project or self.project, user, f"support_{action}", data, files)
 
     def draft(self, category="venue", attachment=None, **extra):
         data = {
@@ -80,6 +81,7 @@ class SupportWorkflowTests(TestCase):
         self.assertFalse(self.all_visible_files(self.wenhui).filter(pk=original.pk).exists())
         self.assertFalse(self.all_visible_files(self.other).filter(pk=original.pk).exists())
         self.assertEqual(support.details(self.project, self.other), [])
+        self.assertEqual(support.details(self.project, self.mentor), [])
 
         payload = {"request_id": request.pk}
         with self.assertRaises(PermissionDenied):
@@ -89,6 +91,9 @@ class SupportWorkflowTests(TestCase):
         self.assertEqual(request.records.filter(action=SupportRecord.Action.SUBMIT).count(), 1)
         self.assertIn("support_reply", self.action_keys(self.wenhui))
         self.assertTrue(self.all_visible_files(self.wenhui).filter(pk=original.pk).exists())
+        self.assertIn(request.subject, str(support.details(self.project, self.mentor)))
+        self.assertNotIn(request.description, str(support.details(self.project, self.mentor)))
+        self.assertFalse(self.all_visible_files(self.mentor).exists())
 
         self.perform(self.wenhui, "return", {**payload, "note": "补充使用时间"})
         self.perform(self.student, "supplement", {**payload, "note": "周三下午"}, "v2.txt")
@@ -122,35 +127,38 @@ class SupportWorkflowTests(TestCase):
         with self.assertRaises(PermissionDenied):
             self.perform(self.wenhui, "implement", {**payload, "note": "无导师反馈"})
         self.perform(self.wenhui, "assign", {
-            **payload, "mentor": self.mentor.pk, "note": "请评估实验设计", "material_version": 1,
+            **payload, "mentor": self.temp_mentor.pk, "note": "请评估实验设计", "material_version": 1,
             "share_attachment": "on",
         })
         assignment = request.guidance.get()
         self.assertIn(self.project, support.mentor_projects(self.mentor))
+        self.assertIn(self.project, support.mentor_projects(self.temp_mentor))
         self.assertNotIn(self.project, support.mentor_projects(self.other_mentor))
         self.assertEqual(
-            support.details(self.project, self.mentor),
+            support.details(self.project, self.temp_mentor),
             [(f"指导事项 #{assignment.pk} · 待提交反馈", "请评估实验设计")],
         )
         self.assertEqual(
-            list(self.all_visible_files(self.mentor).values_list("pk", flat=True)),
+            list(self.all_visible_files(self.temp_mentor).values_list("pk", flat=True)),
             [request.materials.get().attachment_id],
         )
+        self.assertFalse(self.all_visible_files(self.mentor).exists())
         self.assertFalse(self.all_visible_files(self.other_mentor).exists())
-        self.assertEqual(self.action_keys(self.mentor), {"support_feedback"})
+        self.assertEqual(self.action_keys(self.temp_mentor), {"support_feedback"})
 
         feedback = {**payload, "assignment_id": assignment.pk, "note": "建议先跑小样本"}
+        for user in (self.mentor, self.other_mentor):
+            with self.assertRaises(PermissionDenied):
+                self.perform(user, "feedback", feedback)
         with self.assertRaises(PermissionDenied):
-            self.perform(self.other_mentor, "feedback", feedback)
-        with self.assertRaises(PermissionDenied):
-            self.perform(self.mentor, "implement", {**payload, "note": "越权落实"})
-        self.perform(self.mentor, "feedback", feedback)
+            self.perform(self.temp_mentor, "implement", {**payload, "note": "越权落实"})
+        self.perform(self.temp_mentor, "feedback", feedback)
         request.refresh_from_db()
         self.assertEqual(request.status, SupportRequest.Status.HANDLING)
-        self.assertFalse(self.action_keys(self.mentor))
+        self.assertFalse(self.action_keys(self.temp_mentor))
         self.assertIn("support_implement", self.action_keys(self.wenhui))
         self.perform(self.wenhui, "implement", {**payload, "note": "已安排首轮小样本验证"})
-        self.assertIn(("我的反馈", "建议先跑小样本"), support.details(self.project, self.mentor))
+        self.assertIn(("我的反馈", "建议先跑小样本"), support.details(self.project, self.temp_mentor))
         other_request.refresh_from_db()
         self.assertEqual(other_request.status, SupportRequest.Status.SUBMITTED)
 
@@ -160,7 +168,7 @@ class SupportWorkflowTests(TestCase):
         payload = {"request_id": request.pk}
         self.perform(self.student, "submit", payload)
         old_decision = {**payload, "material_version": 1, "outcome": "approve", "note": "符合要求"}
-        for user in (self.substitute, self.director, self.staff):
+        for user in (self.substitute, self.mentor, self.xiaoya):
             with self.subTest(user=user.username):
                 with self.assertRaises(PermissionDenied):
                     self.perform(user, "approve", old_decision)
@@ -179,9 +187,9 @@ class SupportWorkflowTests(TestCase):
         self.assertEqual(request.status, SupportRequest.Status.HANDLING)
         self.perform(self.wenhui, "implement", {**payload, "note": "资源已落实"})
 
-    def test_months_are_independent_and_only_director_reviews_angel_reports(self):
+    def test_month_reports_are_visible_and_reviewable_by_the_assigned_project_mentor(self):
         april = {"month": "2026-04", "progress": "完成访谈", "next_steps": "设计原型"}
-        self.perform(self.student, "month_submit", april)
+        self.perform(self.student, "month_submit", april, "april.txt")
         with self.assertRaises(ValidationError):
             self.perform(self.student, "month_submit", april)
         self.set_stage("angel")
@@ -191,14 +199,52 @@ class SupportWorkflowTests(TestCase):
         angel = self.project.monthly_reports.get(month=date(2026, 5, 1))
         ordinary = self.project.monthly_reports.get(month=date(2026, 4, 1))
         self.assertEqual(ordinary.status, MonthlyReport.Status.SUBMITTED)
+
+        request, _ = self.draft(category="mentor")
+        self.perform(self.student, "submit", {"request_id": request.pk})
+        self.perform(self.wenhui, "assign", {
+            "request_id": request.pk, "mentor": self.temp_mentor.pk, "material_version": 1,
+            "note": "请点评验证流程",
+        })
+        mentor_request, _ = self.draft(category="mentor", subject="请项目导师指导")
+        self.perform(self.student, "submit", {"request_id": mentor_request.pk})
+        self.perform(self.wenhui, "assign", {
+            "request_id": mentor_request.pk, "mentor": self.mentor.pk, "material_version": 1,
+            "note": "请看看访谈方案",
+        })
+        other_project = Project.objects.create(
+            student=self.other, mentor=self.other_mentor, title="另一项目", stage="angel"
+        )
+        self.perform(self.other, "month_submit", may, "other-project.txt", project=other_project)
+        other_report = other_project.monthly_reports.get()
+
+        self.assertIn("完成访谈", str(support.details(self.project, self.mentor)))
+        self.assertNotIn("完成访谈", str(support.details(self.project, self.temp_mentor)))
+        self.assertEqual(support.details(self.project, self.other_mentor), [])
+        self.assertCountEqual(
+            self.all_visible_files(self.mentor).values_list("pk", flat=True),
+            [angel.attachment_id, ordinary.attachment_id],
+        )
+        self.assertFalse(self.all_visible_files(self.temp_mentor).exists())
+        self.assertEqual(self.action_keys(self.mentor), {"support_month_review", "support_feedback"})
+        self.assertEqual(self.action_keys(self.temp_mentor), {"support_feedback"})
+        self.perform(self.mentor, "feedback", {
+            "request_id": mentor_request.pk, "assignment_id": mentor_request.guidance.get().pk,
+            "note": "先访谈早期试用者",
+        })
+        self.assertEqual(self.action_keys(self.mentor), {"support_month_review"})
         payload = {"report_id": angel.pk, "outcome": "approve", "note": "认可本月进展"}
+        for user in (self.wenhui, self.temp_mentor, self.other_mentor):
+            with self.subTest(user=user.username):
+                with self.assertRaises(PermissionDenied):
+                    self.perform(user, "month_review", payload)
         with self.assertRaises(PermissionDenied):
-            self.perform(self.wenhui, "month_review", payload)
+            self.perform(self.mentor, "month_review", {**payload, "report_id": other_report.pk}, project=other_project)
         with self.assertRaises(PermissionDenied):
-            self.perform(self.director, "month_review", {**payload, "report_id": ordinary.pk})
-        self.assertIn("待 Director 审批", str(support.details(self.project, self.wenhui)))
-        self.perform(self.director, "month_review", payload)
+            self.perform(self.mentor, "month_review", {**payload, "report_id": ordinary.pk})
+        self.assertIn(MonthlyReport.Status.PENDING.label, str(support.details(self.project, self.wenhui)))
+        self.perform(self.mentor, "month_review", payload)
         angel.refresh_from_db()
         self.assertEqual(angel.status, MonthlyReport.Status.APPROVED)
-        self.assertEqual(angel.reviewer, self.director)
+        self.assertEqual(angel.reviewer, self.mentor)
         self.assertIn("认可本月进展", str(support.details(self.project, self.student)))

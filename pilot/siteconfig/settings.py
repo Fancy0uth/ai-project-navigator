@@ -27,3 +27,6 @@ SESSION_COOKIE_SAMESITE='Lax'
 SESSION_COOKIE_SECURE=CSRF_COOKIE_SECURE=val('PILOT_HTTPS','0')=='1'
 PILOT_WENHUI_USERNAME='wenhui'
 PILOT_QUICK=val('PILOT_QUICK','0')=='1'
+
+# Display-only directory. Entries never grant accounts or permissions.
+CENTER_PEOPLE=[x.strip() for x in val('PILOT_CENTER_PEOPLE','').split(',') if x.strip()]

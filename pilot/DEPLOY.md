@@ -25,7 +25,7 @@ docker compose ps
 
 Compose 等待数据库就绪后运行 Django 迁移并初始化虚构试用案例，再启动 Waitress。重复启动会复用已有账号、密码和案例。访问必须使用对应账号口令，团队服务器关闭快捷登录。
 
-从服务器读取对应的私密凭据，仅分发给对应试用人员。例如读取 Wenhui 的凭据可以运行以下命令。
+从服务器读取对应的私密凭据，仅分发给对应试用人员。例如读取文慧老师的凭据可以运行以下命令。
 
 ```sh
 docker compose exec -T app cat /var/lib/pilot/runtime/accounts/wenhui.txt
@@ -54,3 +54,5 @@ curl --fail --silent --show-error https://trial.example.org/health/
 Compose 的 `database` 卷保存 PostgreSQL 数据，`runtime` 卷保存上传附件和生成的试用账号凭据。使用 `docker compose down` 停止实例并保留两个卷。迁移到其他服务器时保留配置，并将数据库与附件作为同一套数据迁移。 [Docker 数据卷](https://docs.docker.com/engine/storage/volumes/)
 
 本机已检查 Compose 配置和必填变量。Docker 引擎当前不可用，镜像构建和容器启动需在团队服务器验证。
+
+可在部署配置中传入 PILOT_CENTER_PEOPLE，以英文逗号分隔已核准的人员姓名。这个列表不创建账号、不授予权限。未提供名单时展示“暂无登记”。

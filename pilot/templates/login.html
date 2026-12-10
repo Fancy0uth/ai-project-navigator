@@ -12,8 +12,8 @@
     </div>
     <ol class="handoff" aria-label="项目协作角色">
       <li><strong>学生</strong><span>提交想法与材料</span></li>
-      <li><strong>中心老师</strong><span>跟进与办理</span></li>
-      <li><strong>导师</strong><span>参与指导与评议</span></li>
+      <li><strong>中心老师</strong><span>受理与资源协调</span></li>
+      <li><strong>导师</strong><span>项目指导与评审</span></li>
     </ol>
   </section>
 
@@ -66,6 +66,18 @@
         </li>
         {% endfor %}
       </ul>
+      {% if group.grouper == '中心老师' %}
+      <section aria-labelledby="center-people-title">
+        <h4 id="center-people-title">其他中心人员</h4>
+        {% if center_people %}
+        <ul class="plain-list muted">
+          {% for person in center_people %}<li>{{ person }}</li>{% endfor %}
+        </ul>
+        {% else %}
+        <p class="muted">暂无登记</p>
+        {% endif %}
+      </section>
+      {% endif %}
     </section>
     {% endfor %}
   </div>

@@ -6,10 +6,10 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
-from .core import current_day, log, role, save_file
+from .core import current_day, is_project_mentor, log, role, save_file
 from .models import Project
 from .support_models import GuidanceAssignment, MonthlyReport, SupportMaterial, SupportRecord, SupportRequest
 
@@ -103,7 +103,7 @@ class MonthForm(forms.Form):
 class MonthReviewForm(forms.Form):
     report_id = forms.IntegerField(widget=forms.HiddenInput)
     outcome = forms.ChoiceField(label="审批结果", choices=OUTCOMES)
-    note = forms.CharField(label="Director 意见", max_length=3000, widget=forms.Textarea(attrs={"rows": 2}))
+    note = forms.CharField(label="项目导师意见", max_length=3000, widget=forms.Textarea(attrs={"rows": 2}))
 
 
 REQUEST_FORMS = {
@@ -129,14 +129,14 @@ def mentor_projects(user):
     projects = Project.objects.all()
     if role(user) != "mentor":
         return projects.none()
-    return projects.filter(support_requests__guidance__mentor=user).distinct()
+    return projects.filter(Q(mentor=user) | Q(support_requests__guidance__mentor=user)).distinct()
 
 
 def mentor_attachment_ids(user, project=None):
     assignments = GuidanceAssignment.objects.none()
     if role(user) == "mentor":
         assignments = GuidanceAssignment.objects.filter(
-            mentor=user, share_attachment=True, material__attachment__isnull=False
+            mentor=user, share_attachment=True, material__attachment__project_id=F("request__project_id")
         )
         if project is not None:
             assignments = assignments.filter(request__project=project)
@@ -146,13 +146,16 @@ def mentor_attachment_ids(user, project=None):
 def visible_attachments(queryset, user):
     who = role(user)
     if who == "mentor":
-        return queryset.filter(pk__in=mentor_attachment_ids(user))
+        own_project_reports = Q(
+            project__mentor=user, monthly_report__project_id=F("project_id")
+        )
+        return queryset.filter(Q(pk__in=mentor_attachment_ids(user)) | own_project_reports)
 
     ordinary = Q(support_material__isnull=True, monthly_report__isnull=True)
     if who == "student":
         own = Q(support_material__request__project__student=user) | Q(monthly_report__project__student=user)
         return queryset.filter(ordinary | own)
-    if who in {"wenhui", "director"}:
+    if who == "wenhui":
         submitted = Q(support_material__records__action__in=(RECORD_ACTION.SUBMIT, RECORD_ACTION.SUPPLEMENT))
         reports = Q(monthly_report__isnull=False)
         return queryset.filter(ordinary | submitted | reports).distinct()
@@ -265,7 +268,7 @@ def actions(project, user):
                 key, f"{title} · {subject}", form(initial=initial, **kwargs),
                 task_id=f"request:{request.pk}", task_title=task_title,
             ))
-    if who == "director" and project.stage == "angel":
+    if is_project_mentor(project, user) and project.stage == "angel":
         for report in project.monthly_reports.filter(status=REPORT_STATUS.PENDING):
             title = f"审批天使月报 · {report.month:%Y-%m}"
             result.append(_present(
@@ -396,7 +399,7 @@ def _submit_month(project, user, post, files):
 
 
 def _review_month(project, user, post):
-    if role(user) != "director" or project.stage != "angel":
+    if not is_project_mentor(project, user) or project.stage != "angel":
         raise PermissionDenied
     data = _validate(MonthReviewForm(post))
     report = project.monthly_reports.filter(pk=data["report_id"], status=REPORT_STATUS.PENDING).first()
@@ -444,23 +447,27 @@ def _time(value):
     return timezone.localtime(value).strftime("%Y-%m-%d %H:%M")
 
 
+def _guidance_details(project, user):
+    rows = []
+    assignments = GuidanceAssignment.objects.filter(request__project=project, mentor=user)
+    for assignment in assignments:
+        state = "反馈已提交" if assignment.submitted_at else "待提交反馈"
+        rows.append((f"指导事项 #{assignment.pk} · {state}", assignment.brief))
+        if assignment.feedback:
+            rows.append(("我的反馈", assignment.feedback))
+    return rows
+
+
 def details(project, user):
     who = role(user)
-    if who == "mentor":
-        rows = []
-        assignments = GuidanceAssignment.objects.filter(request__project=project, mentor=user)
-        for assignment in assignments:
-            state = "反馈已提交" if assignment.submitted_at else "待提交反馈"
-            rows.append((f"指导事项 #{assignment.pk} · {state}", assignment.brief))
-            if assignment.feedback:
-                rows.append(("我的反馈", assignment.feedback))
-        return rows
-
     owner = _owns(project, user)
-    if not owner and who not in {"wenhui", "director"}:
+    project_mentor = is_project_mentor(project, user)
+    rows = _guidance_details(project, user) if who == "mentor" else []
+    if who == "mentor" and not project_mentor:
+        return rows
+    if not (owner or project_mentor or who == "wenhui"):
         return []
 
-    rows = []
     requests = project.support_requests.all()
     if not owner:
         requests = requests.exclude(status=REQUEST_STATUS.DRAFT)
@@ -471,14 +478,18 @@ def details(project, user):
         ):
             approval = _latest_approval(request)
             state += " · 正式审批已通过" if approval else " · 需正式审批"
-        rows.append((f"需求 #{request.pk} · {request.get_category_display()} · {request.subject} · {state}", request.description))
+        title = f"需求 #{request.pk} · {request.get_category_display()} · {request.subject}"
+        if project_mentor:
+            rows.append((title, state))
+            continue
+        rows.append((f"{title} · {state}", request.description))
         for record in request.records.select_related("material", "actor"):
             label = f"{record.get_action_display()} · 材料第 {record.material.number} 版"
             description = f"{_time(record.created_at)} · {record.actor.get_username()}"
             if record.note:
                 description += f"\n{record.note}"
             rows.append((label, description))
-        if not owner:
+        if who == "wenhui":
             for assignment in request.guidance.select_related("mentor"):
                 rows.append((f"发给导师 {assignment.mentor.get_username()} 的指导事项", assignment.brief))
 
