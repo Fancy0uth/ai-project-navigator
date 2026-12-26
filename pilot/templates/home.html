@@ -11,6 +11,7 @@
     </p>
   </div>
   <div class="buttons">
+    {% if chat_kind %}<button type="button" class="button secondary" data-open-chat hidden>{% include "icon.html" with name="compass" %}{% if role == 'student' %}办事咨询{% else %}问助手{% endif %}</button>{% endif %}
     {% if demo %}<a class="button secondary" href="{% url 'kit' %}">{% include 'icon.html' with name='download' %} 演示材料</a>{% endif %}
     {% if role == 'student' %}
       {% if all_count or q or stage %}<a class="button primary" href="#create" data-create>{% include 'icon.html' with name='plus' %} 发起项目</a>{% endif %}
@@ -19,6 +20,8 @@
     {% endif %}
   </div>
 </header>
+{% include 'inquiries.html' %}
+{% if chat_kind %}{% include 'chat.html' %}{% endif %}
 {% if role == 'student' %}
 <section class="paper create-project{% if new_form.errors or not all_count and not q and not stage %} visible{% endif %}" id="create" aria-labelledby="create-title">
   <div>

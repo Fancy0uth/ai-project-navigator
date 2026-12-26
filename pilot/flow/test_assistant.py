@@ -1,4 +1,6 @@
-"""Independent of any running model. Browser tests optionally exercise the real server."""
+"""Existing teacher tasks with an isolated, synthetic chat provider."""
+
+import json
 
 from datetime import date
 from io import StringIO
@@ -12,16 +14,17 @@ from django.core.management.base import CommandError
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
-from . import agent_inference
+from . import chat_provider
 from .models import AssistantEvent, DemoAccount, MentorQuestion, MonthlyReport, Project, SupportRequest
 
 
 @override_settings(
     PILOT_ASSISTANTS=True,
     PILOT_DEMO=True,
-    PILOT_AI_URL="http://127.0.0.1:18745/v1/chat/completions",
-    PILOT_AI_MODEL="teacher-test",
-    PILOT_AI_SCOPE="demo",
+    PILOT_CHAT_BASE_URL="https://provider.invalid/v1",
+    PILOT_CHAT_API_KEY="fake-provider-key",
+    PILOT_CHAT_MODEL="teacher-test",
+    PILOT_CHAT_SCOPE="demo",
     PILOT_WENHUI_USERNAME="official.w",
     PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"],
 )
@@ -80,7 +83,7 @@ class AssistantTests(TestCase):
         self.query("month", code=403)
         self.query("pitch", code=403)
         self.query(id=9876543, code=403)
-        with patch.object(agent_inference, "_complete") as model:
+        with patch.object(chat_provider, "complete") as model:
             page = self.client.get(reverse("project", args=[self.venue.pk]))
             self.assertContains(page, "data-assistant")
             self.query()
@@ -89,7 +92,7 @@ class AssistantTests(TestCase):
             with self.assertRaises(CommandError):
                 call_command("seed_trial", assistants=True, stdout=StringIO())
 
-    def test_real_teacher_uses_only_real_data_and_explicit_local_model_scope(self):
+    def test_real_teacher_uses_only_real_data_and_explicit_provider_scope(self):
         student = User.objects.create_user("student.a")
         student.groups.add(Group.objects.get(name="student"))
         p = Project.objects.create(student=student, title="正式项目", stage="pre")
@@ -109,11 +112,13 @@ class AssistantTests(TestCase):
         self.assertNotIn("青苗", str(body))
         self.assertEqual(self.client.post(url, {**args, "op": "generate"}).status_code, 403)
         with (
-            self.settings(PILOT_AI_SCOPE="all"),
+            self.settings(PILOT_CHAT_SCOPE="all"),
             patch.object(
-                agent_inference,
-                "_complete",
-                return_value={"n": 1, "finding": "资料类型不明。", "question": "希望查阅哪一类公开资料？"},
+                chat_provider,
+                "complete",
+                return_value=json.dumps(
+                    {"n": 1, "finding": "资料类型不明。", "question": "希望查阅哪一类公开资料？"}
+                ),
             ),
         ):
             self.assertEqual(self.client.post(url, {**args, "op": "generate"}).json()["engine"], "model")
@@ -172,9 +177,9 @@ class AssistantTests(TestCase):
         proximate = self.query("month", id=later.pk)
         self.assertEqual(proximate["watches"][0]["question"], text)
         with patch.object(
-            agent_inference,
-            "_complete",
-            return_value={"n": 1, "finding": "结果未明确。", "question": "这次测试有什么结果？"},
+            chat_provider,
+            "complete",
+            return_value=json.dumps({"n": 1, "finding": "结果未明确。", "question": "这次测试有什么结果？"}),
         ) as model:
             self.query("month", "generate", id=later.pk)
             self.assertNotIn(text, str(model.call_args))
@@ -217,18 +222,20 @@ class AssistantTests(TestCase):
             None,
         ):
             with patch.object(
-                agent_inference,
-                "_complete",
-                return_value={"finding": "核对信息", **result} if result else result,
+                chat_provider,
+                "complete",
+                return_value=json.dumps({"finding": "核对信息", **result} if result else result),
             ):
                 self.assertEqual(self.query(op="generate")["engine"], "rules")
-        with patch.object(agent_inference, "_complete", side_effect=agent_inference.ModelUnavailable):
+        with patch.object(
+            chat_provider, "complete", side_effect=chat_provider.ProviderError("服务暂时不可用")
+        ):
             self.assertTrue(self.query(op="generate")["drafts"])
         for url in (
-            "https://example.com/v1/chat/completions",
+            "http://example.com/v1",
             "http://127.0.0.1@example.com:81/v1/chat/completions",
         ):
-            with self.settings(PILOT_AI_URL=url):
+            with self.settings(PILOT_CHAT_BASE_URL=url):
                 self.assertFalse(self.query()["can_generate"])
         self.assertEqual(self.need.status, "submitted")
 
@@ -239,7 +246,7 @@ class AssistantTests(TestCase):
             "finding": "得到提示后仍未完成。",
             "question": "你们准备如何解决提示后仍未完成的问题？",
         }
-        with patch.object(agent_inference, "_complete", return_value=result):
+        with patch.object(chat_provider, "complete", return_value=json.dumps(result)):
             data = self.query("month", "generate")
             self.assertEqual(data["engine"], "rules")
             self.assertNotIn("仍未完成", str(data))
@@ -250,11 +257,11 @@ class AssistantTests(TestCase):
         self.need.records.filter(action="supplement").update(note="活动人数已经修改")
         self.query(op="apply", token=result["token"], action="support_reply", code=409)
 
-        def change(payload):
+        def change(user, messages, **kwargs):
             Project.objects.filter(pk=self.venue.pk).update(version=2)
-            return {"n": 1, "finding": "设备不确定", "question": "活动还需要投影设备吗？"}
+            return json.dumps({"n": 1, "finding": "设备不确定", "question": "活动还需要投影设备吗？"})
 
-        with patch.object(agent_inference, "_complete", side_effect=change):
+        with patch.object(chat_provider, "complete", side_effect=change):
             self.query(op="generate", code=409)
         self.assertFalse(AssistantEvent.objects.filter(operation="generate").exists())
 

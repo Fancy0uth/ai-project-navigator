@@ -1,6 +1,6 @@
 # 部署、升级和恢复
 
-v1.1 新增 [教师助手和本地推理配置](ASSISTANTS.md)。在旧版本备份并验证后再切换代码，执行迁移 0011。新旧版本应分别使用对应版本的备份工具。开启演示时，启动脚本另行运行 `seed_trial --assistants`，只给原演示区添加三组案例，不替换旧资料。
+当前版本增加知识资料和分事项对话，沿用[教师助手](ASSISTANTS.md)的核对与跟进能力。先用旧版工具备份并验证，再切换代码并应用全部迁移，包括 0012、0013。开启演示时，启动脚本另行运行 `seed_trial --assistants`，只给原演示区添加三组案例，不替换旧资料。
 
 ## 本机日常操作
 
@@ -52,9 +52,63 @@ if ($LASTEXITCODE) { throw 'PostgreSQL package extraction failed' }
 
 首次启动自动写入 `.trial/config.json`、初始化本机数据库、应用迁移并生成两个待激活中心账号。后续启动复用原数据库和凭据。不要把同一个运行目录交给多个独立实例。
 
+## 配置对话服务
+
+**默认不调用外部模型。** 只试用规则核对、个人跟进和办理草稿时，保持 `PILOT_CHAT_SCOPE=off` 即可。启用对话后，网页服务器会将本次问题、相关对话历史和按权限筛选的资料片段发给配置的服务，意图识别也可能单独调用一次。启用正式账号之前，请先确定服务商、可处理材料、留存要求和经费。演示身份只应填写虚构数据。
+
+| 设置 | 默认值与用途 |
+| --- | --- |
+| `PILOT_ASSISTANTS` | `1` 开启助手功能。设为 `0` 可同时关闭规则助手和模型能力 |
+| `PILOT_CHAT_SCOPE` | `off` 关闭外部调用，`demo` 只允许已启用的演示账号，`all` 允许已授权的正式和演示账号在各自范围内调用 |
+| `PILOT_CHAT_BASE_URL` | `https://api.deepseek.com`。填写可信的 HTTPS 基地址，网关如需 `/v1` 可包含此前缀，程序会另加 `/chat/completions`。不要写完整接口、查询串、账号或密钥 |
+| `PILOT_CHAT_MODEL` | `deepseek-flash`。其他兼容服务填写其支持的模型名 |
+| `PILOT_CHAT_API_KEY` | 默认空。通过服务器私密环境变量或下述 Windows 加密文件提供。缺少密钥时不发请求 |
+| `PILOT_CHAT_TIMEOUT` | 每次请求默认 45 秒，可设 2 至 120 秒。连接和收到回复各有超时，响应流中的心跳不会无限延长等待 |
+
+默认地址和模型名依据 [DeepSeek 官方首次调用示例](https://api-docs.deepseek.com/zh-cn/)。客户端按 [Chat Completions 协议](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/) 请求，官方主站关闭思考模式。兼容服务需支持普通 JSON 响应、以 `[DONE]` 结束的 SSE 及结构化任务所需的 JSON 对象模式。程序只提取正文，不执行返回的工具调用。客户端直连服务，不使用系统代理或跟随重定向。需要出口代理的环境应由管理员配置可信 HTTPS 网关。仅开发测试可显式设置 `PILOT_CHAT_ALLOW_LOOPBACK_HTTP=1`，只允许数字回环地址与明确端口，部署时保持关闭。
+
+### Windows 持久配置
+
+先完成工作站初始化，再用日后启动网页的同一 Windows 账号设置。以下步骤不修改系统或个人的长期环境变量。
+
+1. 在受限的 `.trial/config.json` 原 JSON 对象中增改非密字段 `"PILOT_CHAT_SCOPE": "demo"`，保留既有数据库、站点及密钥字段。使用默认服务时无须改其他字段。如果要切换服务，同时设置 `PILOT_CHAT_BASE_URL`、`PILOT_CHAT_MODEL`。保存为 UTF-8 无 BOM。不要在这里或代码中明文保存模型密钥。
+2. 在仓库根目录的 Windows PowerShell 中执行以下命令。在隐藏输入框粘贴密钥。换服务或轮换密钥时重新执行，文件会更新。
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    if ($env:OS -ne 'Windows_NT') { throw 'Windows only' }
+    $cfg = Get-Content -LiteralPath .trial\config.json -Encoding UTF8 -Raw | ConvertFrom-Json
+    $endpoint = 'https://api.deepseek.com'
+    if ($cfg.PILOT_CHAT_BASE_URL) { $endpoint = $cfg.PILOT_CHAT_BASE_URL.TrimEnd('/') }
+    if ($endpoint -notmatch '^https://[a-zA-Z0-9._:/\[\]-]+$') { throw 'Use an HTTPS base URL' }
+    Write-Output ('Chat provider ' + ([uri]$endpoint).Host)
+    $key = Read-Host 'Provider API key' -AsSecureString
+    try {
+        if (-not $key.Length) { throw 'Empty key' }
+        [PSCredential]::new($endpoint, $key) | Export-Clixml -LiteralPath .trial\chat-key.dpapi
+    } finally {
+        $key.Dispose()
+    }
+}
+```
+
+3. 启动 `.\pilot\tools\start-workstation.ps1 -Demo -Restart`。若还需原有局域网入口，同时加上原 `-LanIP` 值。用演示账号和虚构内容测试。首次真正发出请求可能产生费用。`/health/` 只检查业务服务与数据库，不能据此判断模型可用。
+4. 如需关闭外部调用，把范围改回 `off` 并按原参数重启。关闭演示登录需另行移除 `-Demo`。仅经确认后才将范围切换到 `all`。
+
+[Windows 的 Export-Clixml](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/export-clixml) 使用 DPAPI 保护凭据密码。换机器或 Windows 账号需要重录。加密文件中的服务地址可读，启动脚本核对该地址与配置一致后，仅在启动本机和局域网网页进程时传入密钥，随后恢复父进程环境。不要在 macOS 或 Linux 上照搬此方法。启动脚本读不到有效凭据时，保留普通业务操作。直接运行 `manage.py` 不会解密该文件。
+
+当前进程的环境变量优先于私有配置，已设置的 `PILOT_CHAT_API_KEY` 优先于加密文件。临时调试可在专用 PowerShell 会话中由密钥管理工具注入上述变量，使用同一会话启动网页。网页进程在启动时[继承当前会话环境](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/start-process)，修改后要重启。不要把密钥写进命令历史、前端脚本、截图或共享日志。
+
+### 从本机推理版本切换
+
+旧版 `PILOT_AI_*` 配置已失效，平台不会再主动连接原来的推理端口，也不会在外部服务异常时切回本机模型。升级不会自动关闭独立推理进程或删除权重。若不再使用，先确认没有其他应用依赖它，再由管理员通过原有服务管理方式关闭。不要仅按端口号结束进程。
+
+每个网页进程最多同时处理 4 个上游请求，每账号每 60 秒可发起最多 30 次，包含意图识别。这是单进程限制，多实例部署时另设统一的配额。遇到 [上游限流或授权错误](https://api-docs.deepseek.com/zh-cn/quick_start/error_codes) 时，先检查额度、密钥、模型名和服务地址，避免反复提交。取消页面等待不保证上游停止计费。
+
 ## 版本升级与演示开关
 
-1. 暂停办理，保留源代码和 `.trial/`。先用旧版模型制作快照。v0.1 缺少工具时，只将新版 `pilot/tools/snapshot.py` 放入旧代码对应目录再运行。需要离线复制 PostgreSQL 数据目录时必须先正常停库。
+1. 暂停办理，保留源代码和 `.trial/`。先用旧版代码制作快照。v0.1 缺少工具时，只将新版 `pilot/tools/snapshot.py` 放入旧代码对应目录再运行。需要离线复制 PostgreSQL 数据目录时必须先正常停库。
 2. 更新代码、安装匹配依赖，保留原配置、数据库和 uploads。按需启动。脚本应用迁移后运行 `setup_center`，只有启用 `-Demo` 才运行 `seed_trial`。
 3. 迁移根据六个历史角色、原姓名以及虚构档案记录识别旧版试用区。发现不一致会中止对应迁移。先与负责人核对，再处理冲突。不能按用户名猜测、改写既有账号的授权。
 4. 核对项目、附件数及身份。旧试用区原样保留，正式中心默认使用 `center.xiaoya`、`center.wenhui`。关闭演示只会禁止这些身份登录、访问项目和使用模拟日期，保留历史记录。开启时，演示专用凭据存放在 `.trial/accounts/`。
@@ -103,12 +157,16 @@ docker compose ps
 
 Compose 在数据库就绪后执行迁移与中心账号初始化，默认关闭演示，容器不开放快捷登录。数据库卷 `database` 与运行卷 `runtime` 需要同时保留。容器内运行目录为 `/var/lib/pilot/runtime`。通过受控的管理员终端单独读取 `center/xiaoya.txt` 或 `center/wenhui.txt`，不要在共享日志中打印。容器备份可执行 `docker compose exec -T app python tools/snapshot.py backup`。
 
-在已配置可信证书和域名的 Nginx 站点中加入以下路由，代理上游端口与 `PILOT_PORT` 一致。只允许 HTTPS 对外访问。禁止将 uploads、快照、密钥或运行目录配置为静态资源。
+容器不使用 Windows 加密文件。启用模型时，使用部署系统的私密环境注入 `PILOT_CHAT_API_KEY`，在 Compose 环境设置服务地址、模型和范围。执行 `docker compose config --quiet` 后用 `docker compose up -d --wait` 更新服务。不要将展开后的 Compose 配置打印到共享终端。数据库快照可能包含对话、个人关注及师生问答，访问控制和保留周期应覆盖这些内容。
+
+在已配置可信证书和域名的 Nginx 站点中加入以下路由，代理上游端口与 `PILOT_PORT` 一致。只允许 HTTPS 对外访问。禁止将 uploads、快照、密钥或运行目录配置为静态资源。流式回复需禁用代理缓冲，读取超时需覆盖模型请求和意图识别的总等待。
 
 ```nginx
 location / {
     proxy_pass http://127.0.0.1:8000;
     proxy_set_header Host $host;
+    proxy_buffering off;
+    proxy_read_timeout 300s;
     client_max_body_size 42m;
 }
 ```

@@ -50,8 +50,6 @@
     const action = find("[data-op=apply]");
     const field = find("[data-draft]");
     const question = find("[data-question]");
-    const generate = find("[data-op=generate]");
-    const cancel = find("[data-cancel]");
     const source = find("[data-source]");
     const quote = find("[data-quote]");
     const {kind, id, version} = form.dataset;
@@ -258,6 +256,20 @@
     }
     if (question) {
       question.addEventListener("input", dirty);
+      // A chat reply can be edited here. Saving remains an explicit, private action.
+      form.addEventListener("prepare-followup", async (event) => {
+        const suggested = event.detail.trim();
+        if (panel.hidden) toggle.click();
+        if (pending) await new Promise(resolve => form.addEventListener("inspection-ready", resolve, {once:true}));
+        if (!data || stale) { form.scrollIntoView({block:"center"}); return; }
+        if (suggested && suggested.length <= question.maxLength &&
+            (!question.value || window.confirm("用这段建议替换跟进编辑框里的文字？保存前可以继续修改。"))) {
+          question.value = suggested;
+          dirty();
+        }
+        question.focus({preventScroll:true});
+        question.scrollIntoView({block:"center"});
+      });
       find("[data-op=watch]").addEventListener("click", () => {
         if (!question.value.trim()) {
           setMessage(find("[data-watch-feedback]"), "请填写下次想核实的问题。", true);
@@ -319,8 +331,6 @@
       engine.textContent = model ? "模型分析 · 请核对" : "规则核对";
       engine.classList.toggle("as-model", model);
       setMessage(find("[data-message]"), data.message || (!data.can_generate ? "模型未启用，当前按规则整理。" : ""));
-      generate.hidden = !data.can_generate;
-      generate.textContent = model ? "重新分析" : "用模型分析";
       find("[data-title]").textContent = data.title;
       find("[data-summary]").textContent = data.summary;
       showEvidence();
@@ -336,19 +346,13 @@
     async function request(op, args = {}) {
       if (pending || stale) return;
       pending = new AbortController();
-      const timer = setTimeout(() => pending.abort(), op === "generate" ? 105000 : 15000);
+      const timer = setTimeout(() => pending.abort(), 15000);
       const status = find("[data-status]");
       const feedback = op === "apply" ? find("[data-feedback]") :
         ["watch", "unwatch"].includes(op) ? find("[data-watch-feedback]") : status;
-      const message = op === "generate" ? "正在分析本事项的材料。可继续使用下方原表单。" :
-        op === "inspect" ? "正在核对原文…" : op === "apply" ? "正在核对材料版本…" : "正在更新个人跟进…";
+      const message = op === "inspect" ? "正在核对原文…" : op === "apply" ? "正在核对材料版本…" : "正在更新个人跟进…";
       setMessage(status, "");
       setMessage(feedback, message);
-      if (op === "generate") {
-        generate.hidden = true;
-        cancel.hidden = false;
-        cancel.focus({preventScroll: true});
-      }
       busy(true);
       try {
         const body = new URLSearchParams({
@@ -380,21 +384,13 @@
           display(result, op, args);
         }
       } catch (error) {
-        if (pending.signal.reason === "cancel") {
-          setMessage(status, "已停止等待，保留现有核对结果。");
-          return;
-        }
         const reason = error.name === "AbortError" ? "等待超时" : "助手连接失败";
         setMessage(feedback, reason + "。请稍后重试，或直接用原表单办理。", true);
       } finally {
         clearTimeout(timer);
         pending = null;
         busy(false);
-        if (op === "generate") {
-          generate.hidden = !data.can_generate;
-          if (document.activeElement === cancel) generate.focus({preventScroll: true});
-          cancel.hidden = true;
-        }
+        form.dispatchEvent(new Event("inspection-ready"));
       }
     }
 
@@ -405,9 +401,8 @@
       find("[data-toggle-text]").textContent = panel.hidden ? (data ? "展开核对" : "开始核对") : "收起";
       if (!panel.hidden && !data) request("inspect");
     });
-    generate.addEventListener("click", () => request("generate"));
-    cancel.addEventListener("click", () => pending?.abort("cancel"));
   }
   document.querySelectorAll(".action-form input[name=assistant_token]").forEach(showBinding);
+  document.addEventListener("draft-bound", event => showBinding(event.target));
   document.querySelectorAll("[data-assistant]").forEach(mount);
 })();

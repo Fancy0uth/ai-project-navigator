@@ -1,0 +1,26 @@
+.inquiries { margin-block: 1.2rem; scroll-margin-top: 1rem; }
+.inquiry-group { margin: 1.1rem 0 .45rem; color: var(--soft); }
+.inquiry-group h3 { font-size: .92rem; color: var(--green); }
+.inquiry-group nav { display: flex; align-items: center; gap: .75rem; font-size: .85rem; }
+.inquiry-group nav a { padding-block: .45rem; }
+.inquiry-item { border-top: 1px solid var(--line); }
+.inquiry-item summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: .8rem;
+  align-items: center;
+  padding: .85rem 0;
+  font-weight: 600;
+}
+.inquiry-item[open] summary,.inquiry-item summary:hover { color: var(--green); }
+.inquiry-item[open] summary .icon { transform: rotate(180deg); }
+.inquiry-item summary small { font-size: .83rem; font-weight: 400; color: var(--soft); }
+.inquiry-item p { margin-bottom: .7rem; font-size: .95rem; line-height: 1.75; }
+.inquiry-item .inquiry-answer { padding: .85rem 1rem; border-radius: .6rem; background: var(--wash); }
+.inquiry-answer b { display: block; font-size: .84rem; color: var(--green); margin-bottom: .2rem; }
+.inquiry-item .action-form { gap: .7rem; }
+@media (max-width: 43rem) {
+  .inquiry-item summary { grid-template-columns: minmax(0,1fr) auto; gap: .2rem .8rem; }
+  .inquiry-item summary small { grid-column: 1; }
+  .inquiry-item summary .icon { grid-column: 2; grid-row: 1/3; }
+}

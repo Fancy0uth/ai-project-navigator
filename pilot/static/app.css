@@ -510,6 +510,11 @@ input[type=checkbox] { accent-color: var(--green); width: 1.15rem; height: 1.15r
   .paper:not(.roster,.clock-panel) { padding-inline: 1rem; }
   .page-heading .button { padding-inline: .65rem; font-size: .86rem; }
 }
+@media (max-width: 34rem) {
+  .bar:has(.topnav a:nth-child(3)) { flex-wrap: wrap; padding-top: .65rem; gap: .35rem; }
+  .topnav:has(a:nth-child(3)) { order: 3; flex: 1 0 100%; justify-content: space-between; min-height: 42px; }
+  .topnav a { white-space: nowrap; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .button, .roster-row, .seat { transition: background-color .16s, color .16s, border-color .16s; }
   summary .icon:last-child { transition: transform .16s; }

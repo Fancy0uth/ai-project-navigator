@@ -1,7 +1,11 @@
 from django.urls import path
-from flow import accounts, assistant, views
+from flow import accounts, assistant, chat, inquiries, knowledge, views
 
 urlpatterns = [
+    path("dialog/", chat.dialog, name="dialog"),
+    path("project/<int:pk>/dialog/", chat.dialog, name="project_dialog"),
+    path("inquiries/<int:pk>/reply/", inquiries.reply, name="reply_inquiry"),
+    path("knowledge/", knowledge.manage, name="knowledge"),
     path("", views.home, name="home"),
     path("login/", views.signin, name="login"),
     path("activate/", accounts.activate, name="activate"),

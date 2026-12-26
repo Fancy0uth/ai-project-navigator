@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}学生答疑资料库{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h1>学生答疑资料库</h1>
+    <p>学生提问时，助手只引用已发布且适用于当前阶段的资料。</p>
+  </div>
+  {% if document or revising %}<a class="button secondary" href="{% url 'knowledge' %}#editor">新增资料</a>{% endif %}
+</header>
+<div class="kb-grid">
+  {% if document %}
+  <article class="paper kb-preview stack" id="preview" aria-labelledby="preview-heading">
+    <div class="row-head">
+      <span class="badge{% if document.status == 'draft' %} pending{% elif document.status == 'withdrawn' %} quiet{% endif %}">{{ document.get_status_display }}</span>
+      <a class="small-link" href="?revise={{ document.pk }}#editor">添加新版本</a>
+    </div>
+    <div>
+      <h2 id="preview-heading">{{ document.title }}</h2>
+      <p class="muted">{{ document.get_stage_display }} · 第 {{ document.version }} 版 · {{ document.source_name|default:"粘贴正文" }}</p>
+      <p class="help">{{ document.created_by.get_full_name|default:document.created_by.username }} 于 {{ document.created_at|date:"Y-m-d H:i" }} 保存</p>
+      {% if document.published_at %}<p class="help">{{ document.published_by.get_full_name|default:document.published_by.username }} 于 {{ document.published_at|date:"Y-m-d H:i" }} 发布</p>{% endif %}
+      {% if document.withdrawn_at %}<p class="help">{{ document.withdrawn_by.get_full_name|default:document.withdrawn_by.username }} 于 {{ document.withdrawn_at|date:"Y-m-d H:i" }} 撤下</p>{% endif %}
+    </div>
+    {% if document.warning %}<p class="kb-warning">{{ document.warning }} 仅下方节选可供引用。若有关键条款缺失，请拆分文档或粘贴完整正文后再发布。</p>{% endif %}
+    <div>
+      <h3>学生可见的引用原文</h3>
+      <ol class="plain kb-quotes" tabindex="0" aria-label="可引用的段落">
+        {% for part in document.chunks.all %}
+        <li><span class="help">{{ part.location }}</span><p>{{ part.text }}</p></li>
+        {% endfor %}
+      </ol>
+    </div>
+    {% if document.status == "draft" and latest %}
+    <form method="post" class="stack">
+      {% csrf_token %}
+      <input type="hidden" name="document_id" value="{{ document.pk }}">
+      <input type="hidden" name="action" value="publish">
+      {% if active %}<p class="kb-warning">发布后，第 {{ active.version }} 版将同时撤下。</p>{% endif %}
+      <label class="checkline kb-confirm">
+        <input type="checkbox" name="confirm" required>
+        <span>我已核对标题和预览文字，可以向适用阶段的学生展示。启用对话模型时，相关片段可发送给已配置的模型服务，用于回答学生问题。</span>
+      </label>
+      <button type="submit" class="button primary">发布给学生</button>
+    </form>
+    {% elif document.status == "published" %}
+    <form method="post" data-confirm="确定撤下这个版本？后续答疑将不再引用它。">
+      {% csrf_token %}
+      <input type="hidden" name="document_id" value="{{ document.pk }}">
+      <input type="hidden" name="action" value="withdraw">
+      <button type="submit" class="button secondary danger">撤下资料</button>
+    </form>
+    {% elif document.status == "draft" %}
+      <p class="kb-warning">已有更新版本，请在资料列表里选择最新草稿进行发布。</p>
+    {% else %}
+      <p class="muted">这份资料已停止引用。如需重新发布，请添加新版本。</p>
+    {% endif %}
+  </article>
+  {% else %}
+  <section class="paper kb-editor" id="editor" aria-labelledby="editor-heading">
+    <h2 id="editor-heading">{% if revising %}添加新版本{% else %}新增资料{% endif %}</h2>
+    <p class="muted">同一标题和适用阶段会自动递增版本号。保存草稿不会影响已发布的内容。</p>
+    <form method="post" enctype="multipart/form-data" class="stack" action="{% url 'knowledge' %}#editor">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save">
+      {% include "fields.html" %}
+      <p class="help">请使用可向学生公开的资料，先移除个人信息、内部评语和未公开的项目数据。</p>
+      <button type="submit" class="button primary">保存并预览</button>
+    </form>
+  </section>
+  {% endif %}
+  <section class="paper kb-library" aria-labelledby="kb-library-title">
+    <div class="row-head">
+      <h2 id="kb-library-title">资料与版本 <small>已发布 {{ live_count }} 份</small></h2>
+      <form class="search" role="search" action="{% url 'knowledge' %}" method="get">
+        <label for="kb-search" class="sr">搜索资料标题</label>
+        <input type="search" id="kb-search" name="q" placeholder="搜索资料标题" value="{{ q }}" maxlength="120">
+        <button type="submit" aria-label="搜索资料">{% include "icon.html" with name="search" %}</button>
+      </form>
+    </div>
+    <ul class="plain kb-editions">
+      {% for item in page %}
+      <li>
+        <a href="{% querystring doc=item.pk revise=None %}#preview"{% if item.pk == document.pk %} aria-current="true"{% endif %}>
+          <span class="kb-title">
+            <strong>{{ item.title }}</strong>
+            <span class="muted">{{ item.get_stage_display }} · 第 {{ item.version }} 版{% if item.warning %} · 节选{% endif %}</span>
+            <span class="help">{{ item.created_at|date:"Y-m-d H:i" }} · {{ item.created_by.get_full_name|default:item.created_by.username }}</span>
+          </span>
+          <span class="badge{% if item.status == 'draft' %} pending{% elif item.status == 'withdrawn' %} quiet{% endif %}">{{ item.get_status_display }}</span>
+        </a>
+      </li>
+      {% empty %}
+      <li class="kb-empty">
+        {% if q %}没找到对应的资料。<a href="{% url 'knowledge' %}">查看全部</a>
+        {% else %}<h3>还没有答疑资料</h3><p>可从学生经常询问的入孵清单、文件格式或月报要求开始。先保存并核对原文，再决定是否发布。</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% include "pager.html" %}
+  </section>
+</div>
+{% endblock %}

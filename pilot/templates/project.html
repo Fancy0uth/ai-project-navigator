@@ -52,7 +52,8 @@
   {% if attachments or role != 'mentor' %}<a href="#files">附件 <span>{{ attachments|length }}</span></a>{% endif %}
   {% if events %}<a href="#history">办理记录</a>{% endif %}
 </nav>
-<div class="project-layout{% if not events and not attachments and not can_clock %} no-aside{% endif %}">
+<div class="project-layout{% if chat_kind %} with-chat{% elif not events and not attachments and not can_clock %} no-aside{% endif %}">
+  {% if chat_kind %}<div class="column case-stack">{% endif %}
   <div class="column">
     <section class="paper work-panel" id="work" aria-labelledby="work-title">
       <div class="row-head">
@@ -67,6 +68,7 @@
       {% endif %}
       {% for group in groups %}
       <div class="task{% if group.failed %} has-error{% endif %}" id="{{ group.anchor }}">
+        {% if chat_kind %}{% include 'discuss.html' %}{% endif %}
         {% if group.title %}
         <div class="task-heading">
           {% if group.kind %}<span class="eyeline">{{ group.kind }}{% if group.edition %} · 材料第 {{ group.edition }} 版{% endif %}</span>{% endif %}
@@ -114,7 +116,7 @@
           <summary id="{{ action.uid }}">{{ action.short_title }}{% include 'icon.html' with name='down' %}</summary>
           <form class="stack action-form" method="post" action="{% url 'act' project.pk %}"{% if action.form.is_multipart %} enctype="multipart/form-data"{% endif %} aria-labelledby="{{ action.uid }}"{% if action.confirm %} data-confirm="{{ action.confirm }}"{% endif %}>
             {% csrf_token %}<input type="hidden" name="action" value="{{ action.key }}">
-            {% if action.assistant_token and has_assistant %}<input type="hidden" name="assistant_token" value="{{ action.assistant_token }}">{% endif %}
+            {% if action.assistant_token and chat_kind %}<input type="hidden" name="assistant_token" value="{{ action.assistant_token }}">{% endif %}
             <input type="hidden" name="version" value="{{ project.version }}">
             {% if action.key == 'life_save_draft' %}
               {% if project.application.ppt_id or project.application.team_id %}<p class="help">不选择新文件时保留已保存的附件。没有支持需求可填写“无”。</p>
@@ -198,6 +200,7 @@
     </section>
     {% endif %}
   </aside>
+  {% if chat_kind %}</div>{% include "chat.html" %}{% endif %}
 </div>
 {% endif %}
 {% endblock %}

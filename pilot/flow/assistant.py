@@ -13,7 +13,7 @@ from django.db import transaction
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 
-from . import agent_inference, support
+from . import agent_inference, chat_provider, support
 from .agent_models import AssistantEvent, MentorQuestion
 from .core import current_day, is_project_mentor, role, visible_projects
 
@@ -245,7 +245,7 @@ def _event(project, user, kind, pk, operation, engine, start):
         target_id=pk,
         operation=operation,
         engine=engine,
-        model=settings.PILOT_AI_MODEL[:140] if engine == "model" or operation == "generate" else "",
+        model=settings.PILOT_CHAT_MODEL[:140] if engine == "model" or operation == "generate" else "",
         elapsed_ms=int((monotonic() - start) * 1000),
     )
 
@@ -266,21 +266,21 @@ def _request(request, project_id):
     if op == "generate":
         # Do not hold a database transaction or row lock while waiting for inference.
         project, user, item, data, before = _read(*args)
-        if not agent_inference.enabled(user):
+        if not chat_provider.enabled(user):
             raise PermissionDenied
         try:
-            suggestion = agent_inference.suggest(kind, data)
+            suggestion = agent_inference.suggest(user, kind, data)
         except agent_inference.ModelUnavailable:
             message = "模型暂时不可用或建议未通过核对。已保留资料清单和规则草稿，可继续手工办理。"
     with transaction.atomic():
         project, user, item, data, identity = _read(*args, lock=op in ("watch", "unwatch"))
         if op == "generate":
-            if identity != before or not agent_inference.enabled(user):
+            if identity != before or not chat_provider.enabled(user):
                 raise ValidationError(STALE)
             if suggestion:
                 agent_inference.augment(kind, data, suggestion)
                 engine = "model"
-                message = "本机模型生成了建议追问，请先核对引用。资料清单和办理状态由系统提供。"
+                message = "助手生成了建议追问，请先核对引用。资料清单和办理状态由系统提供。"
         if op == "apply":
             engine = _verify(post.get("token", ""), identity, post.get("action", ""))
             _event(project, user, kind, pk, op, engine, start)
@@ -302,7 +302,7 @@ def _request(request, project_id):
             identity = _identity(project, user, kind, item, data)
         allowed = [d["action"] for d in data["drafts"] if d["action"] in EDITABLE]
         token = signing.dumps({"scope": identity, "actions": allowed, "engine": engine}, salt=SALT)
-        data.update(token=token, engine=engine, message=message, can_generate=agent_inference.enabled(user))
+        data.update(token=token, engine=engine, message=message, can_generate=chat_provider.enabled(user))
         _event(project, user, kind, pk, op, engine, start)
         return JsonResponse(data)
 

@@ -86,13 +86,18 @@ if (
 PILOT_DEMO = val("PILOT_DEMO", "0") == "1"
 PILOT_QUICK = val("PILOT_QUICK", "0") == "1"
 
-# No model call is made on page load. The client accepts loopback HTTP only.
+# Hosted chat is opt-in and independent of the old workstation inference service.
 PILOT_ASSISTANTS = val("PILOT_ASSISTANTS", "1") == "1"
-PILOT_AI_SCOPE = val("PILOT_AI_SCOPE", "demo")
-PILOT_AI_URL = val("PILOT_AI_URL", "")
-PILOT_AI_MODEL = val("PILOT_AI_MODEL", "")
-PILOT_AI_KEY = val("PILOT_AI_KEY", "")
-PILOT_AI_TIMEOUT = max(2, min(90, int(val("PILOT_AI_TIMEOUT", "75"))))
+PILOT_CHAT_SCOPE = val("PILOT_CHAT_SCOPE", "off")
+PILOT_CHAT_BASE_URL = val("PILOT_CHAT_BASE_URL", "https://api.deepseek.com")
+PILOT_CHAT_MODEL = val("PILOT_CHAT_MODEL", "deepseek-flash")
+PILOT_CHAT_API_KEY = val("PILOT_CHAT_API_KEY", "")
+PILOT_CHAT_ALLOW_LOOPBACK_HTTP = val("PILOT_CHAT_ALLOW_LOOPBACK_HTTP", "0") == "1"
+try:
+    PILOT_CHAT_TIMEOUT = max(2, min(120, int(val("PILOT_CHAT_TIMEOUT", "45"))))
+except (TypeError, ValueError):
+    PILOT_CHAT_TIMEOUT = 45
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 10}},

@@ -7,11 +7,21 @@
   <meta name="theme-color" content="#133e34">
   <title>{% block title %}项目工作台{% endblock %} · 浦创汇</title>
   <link rel="icon" type="image/svg+xml" href="{% static 'mark.svg' %}">
-  <link rel="stylesheet" href="{% static 'app.css' %}?v=1.0">
+  <link rel="stylesheet" href="{% static 'app.css' %}?v=1.2">
   <script src="{% static 'app.js' %}?v=1.0" defer></script>
-  {% if has_assistant %}
-  <link rel="stylesheet" href="{% static 'assistant.css' %}?v=1.1">
-  <script src="{% static 'assistant.js' %}?v=1.1" defer></script>
+  {% if request.resolver_match.url_name == 'knowledge' %}
+  <link rel="stylesheet" href="{% static 'knowledge.css' %}?v=1.2">
+  {% endif %}
+  {% if request.resolver_match.url_name == 'home' %}
+  <link rel="stylesheet" href="{% static 'inquiries.css' %}?v=1.2">
+  {% endif %}
+  {% if chat_kind %}
+  <link rel="stylesheet" href="{% static 'chat.css' %}?v=1.2">
+  <script defer src="{% static 'chat.js' %}?v=1.2"></script>
+  {% endif %}
+  {% if has_assistant or chat_kind == 'project' and role != 'student' %}
+  <link rel="stylesheet" href="{% static 'assistant.css' %}?v=1.2">
+  <script src="{% static 'assistant.js' %}?v=1.2" defer></script>
   {% endif %}
 </head>
 <body class="{% if not request.user.is_authenticated %}outside{% endif %}">
@@ -26,6 +36,7 @@
       <nav class="topnav" aria-label="主导航">
         <a href="{% url 'home' %}"{% if request.resolver_match.url_name == 'home' or request.resolver_match.url_name == 'project' %} aria-current="page"{% endif %}>工作台</a>
         {% if can_manage %}<a href="{% url 'accounts' %}"{% if request.resolver_match.url_name == 'accounts' %} aria-current="page"{% endif %}>账号管理</a>{% endif %}
+        {% if can_manage %}<a href="{% url 'knowledge' %}"{% if request.resolver_match.url_name == 'knowledge' %} aria-current="page"{% endif %}>答疑资料</a>{% endif %}
       </nav>
       <div class="session">
         {% if demo %}<span class="demo-label">演示账号</span>{% endif %}
@@ -40,6 +51,7 @@
             <span class="muted">{{ role_label }} · {{ request.user.username }}</span>
             <hr>
             {% if demo %}<a href="{% url 'kit' %}">下载演示材料</a>
+            {% elif can_manage %}<a href="{% url 'knowledge' %}">答疑资料</a><a href="{% url 'password' %}">修改密码</a>
             {% else %}<a href="{% url 'password' %}">修改密码</a>{% endif %}
             <form action="{% url 'logout' %}" method="post">{% csrf_token %}
               <button type="submit">退出登录</button>

@@ -1,0 +1,5 @@
+<button type="button" class="discuss" hidden data-discuss
+  data-kind="{{ group.assistant.kind|default:'task' }}"
+  data-target="{{ group.assistant.id|default:group.anchor }}"
+  data-name="{% firstof group.title group.items.0.short_title group.assistant.title '当前待办' %}"
+  aria-controls="dialogue">{% include "icon.html" with name="compass" %} 问助手</button>

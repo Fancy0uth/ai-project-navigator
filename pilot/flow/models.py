@@ -1,7 +1,10 @@
 """Public model exports and Django model discovery."""
 
 from .agent_models import AssistantEvent, MentorQuestion
+from .chat_models import Conversation
 from .core import AccessCode, AccountSuspension, Attachment, DemoAccount, Event, Project
+from .inquiry_models import Inquiry
+from .knowledge_models import KnowledgeChunk, KnowledgeDocument
 from .life_models import (
     Application,
     Closure,
@@ -21,6 +24,10 @@ from .support_models import (
 )
 
 __all__ = [
+    "Conversation",
+    "Inquiry",
+    "KnowledgeChunk",
+    "KnowledgeDocument",
     "AssistantEvent",
     "MentorQuestion",
     "AccessCode",

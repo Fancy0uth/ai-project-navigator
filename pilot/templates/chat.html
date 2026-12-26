@@ -1,0 +1,50 @@
+{% load static %}
+<button type="button" class="chat-launch" data-open-chat hidden aria-controls="dialogue">
+  {% include "icon.html" with name="compass" %} {% if role == 'student' %}办事咨询{% else %}问助手{% endif %}
+</button>
+<aside class="dialogue" id="dialogue" hidden aria-label="浦创助手"
+       data-role="{{ role }}" data-home="{{ chat_kind }}" data-version="{{ project.version }}"
+       data-url="{% if project %}{% url 'project_dialog' project.pk %}{% else %}{% url 'dialog' %}{% endif %}">
+  {% csrf_token %}
+  <header class="chat-head">
+    <img src="{% static 'mark.svg' %}" width="25" height="25" alt="">
+    <strong>浦创助手</strong>
+    <span data-mode></span>
+    <button class="chat-icon" type="button" data-clear aria-label="清空本事项对话" title="清空本事项对话">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-6M19.5 2.5l2 2L12 14l-3 1 1-3z"/></svg>
+    </button>
+    <button class="chat-icon" type="button" data-close-chat aria-label="收起对话" title="收起对话">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
+    </button>
+  </header>
+  {% if project %}<div class="chat-scope">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h3"/></svg>
+    <select aria-label="切换对话事项" data-context></select>
+    {% include "icon.html" with name="down" %}
+  </div>{% endif %}
+  <div class="chat-stage">
+    <div class="chat-scroll" role="region" tabindex="0" aria-label="对话记录">
+      <div data-transcript></div>
+    </div>
+    <button class="chat-icon chat-bottom" type="button" title="回到最新消息" aria-label="回到最新消息" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg>
+    </button>
+  </div>
+  <div class="chat-foot">
+    <div class="chat-callout" data-chat-error role="alert" hidden><span></span><button type="button">重新载入</button></div>
+    <div role="status" class="sr" data-chat-status></div>
+    <div class="composer">
+      <textarea aria-label="给浦创助手发消息" rows="2" maxlength="2000" data-input placeholder="输入问题，或接着追问…" autocomplete="off"></textarea>
+      <div class="compose-bar">
+        <span data-agent>自动识别需求</span>
+        <button class="chat-send chat-icon" type="button" aria-label="发送消息" title="发送消息" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg>
+        </button>
+        <button class="chat-stop chat-icon" type="button" aria-label="停止生成" title="停止生成" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
+        </button>
+      </div>
+    </div>
+    <p class="chat-disclosure" data-privacy></p>
+  </div>
+</aside>

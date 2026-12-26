@@ -17,7 +17,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from . import assistant, dashboard, life, support
+from . import assistant, chat, dashboard, inquiries, life, support
 from .accounts import failed_attempt, rate_key, role_context
 from .core import (
     ACCOUNTS,
@@ -155,6 +155,9 @@ def home_page(request, form=None):
         {
             **role_context(user),
             **data,
+            **inquiries.board(user, request.GET),
+            "chat_kind": ("student" if role(user) == "student" else "center")
+            if settings.PILOT_ASSISTANTS and role(user) in ("student", "wenhui", "xiaoya") else "",
             "page": page,
             "projects": page.object_list,
             "new_form": form or NewProjectForm(initial={"token": uuid4()}),
@@ -253,6 +256,7 @@ def project_page(request, pk, *, error=None, status=200):
             "actions": options,
             "groups": grouped,
             "has_assistant": has_assistant,
+            "chat_kind": "project" if settings.PILOT_ASSISTANTS and not receipt else "",
             "summary": summary,
             "details": details,
             "support_details": support_details,
@@ -312,7 +316,10 @@ def act(request, pk):
                 return project_page(
                     request, pk, error="项目有新的办理记录，本次未保存。请核对最新内容后再提交。", status=409
                 )
-            assistant.validate_submission(project, user, request.POST)
+            if request.POST.get("assistant_token", "").startswith("dialog."):
+                chat.validate_submission(project, user, request.POST)
+            else:
+                assistant.validate_submission(project, user, request.POST)
             if key == "transfer_project_mentor":
                 if not dashboard.may_transfer(project, user):
                     raise PermissionDenied
@@ -426,6 +433,10 @@ def blank_templates(request):
 def asset(request, name):
     types = {
         "app.css": "text/css; charset=utf-8",
+        "knowledge.css": "text/css; charset=utf-8",
+        "inquiries.css": "text/css; charset=utf-8",
+        "chat.css": "text/css; charset=utf-8",
+        "chat.js": "application/javascript",
         "app.js": "application/javascript",
         "assistant.js": "application/javascript",
         "assistant.css": "text/css; charset=utf-8",

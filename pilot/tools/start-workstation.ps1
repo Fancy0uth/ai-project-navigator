@@ -19,6 +19,25 @@ function Test-PortalPort([string]$ListenIP,[int]$Port) {
     finally { $socket.Dispose() }
 }
 
+function Read-PortalChatCredential([string]$ConfigRoot) {
+    $file = Join-Path $ConfigRoot 'chat-key.dpapi'
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return }
+    $config = Get-Content -LiteralPath (Join-Path $ConfigRoot 'config.json') -Encoding UTF8 -Raw | ConvertFrom-Json
+    $scope = $config.PILOT_CHAT_SCOPE
+    if ($null -ne $env:PILOT_CHAT_SCOPE) { $scope = $env:PILOT_CHAT_SCOPE }
+    if ($scope -cnotin @('demo','all')) { return }
+    $base = 'https://api.deepseek.com'
+    if ($null -ne $config.PILOT_CHAT_BASE_URL) { $base = $config.PILOT_CHAT_BASE_URL }
+    if ($null -ne $env:PILOT_CHAT_BASE_URL) { $base = $env:PILOT_CHAT_BASE_URL }
+    # Require the exact HTTPS endpoint recorded with this Windows account's credential.
+    $credential = Import-Clixml -LiteralPath $file
+    if ($credential -isnot [PSCredential] -or $base -notmatch '^https://' -or
+        $credential.UserName -cne $base.TrimEnd('/') -or -not $credential.Password.Length) {
+        throw 'The saved chat credential is invalid or belongs to another endpoint.'
+    }
+    return $credential
+}
+
 function Start-PortalWeb([string]$Mode,[string]$ListenIP,[int]$Port) {
     $log = Join-Path $runtime "$Mode.stderr.log"
     $arguments = @('-u',"`"$svc`"",'--mode',$Mode,'--host',$ListenIP,'--port',"$Port")
@@ -90,8 +109,28 @@ try {
         & $py $manage seed_trial --assistants
         if ($LASTEXITCODE) { throw 'Assistant examples failed' }
     }
-    Start-PortalWeb 'local' '127.0.0.1' $LocalPort
-    if ($LanIP) { Start-PortalWeb 'lan' $LanIP $LanPort }
+    # Inject a saved key only into the web processes, never the database or migration tools.
+    $previousChatKey = $env:PILOT_CHAT_API_KEY
+    $previousChatScope = $env:PILOT_CHAT_SCOPE
+    try {
+        if ($null -eq $previousChatKey) {
+            try {
+                $credential = Read-PortalChatCredential $runtime
+                if ($credential) {
+                    $env:PILOT_CHAT_API_KEY = $credential.GetNetworkCredential().Password
+                    $credential.Password.Dispose()
+                }
+            } catch {
+                $env:PILOT_CHAT_SCOPE = 'off'
+                Write-Warning 'Chat disabled. Check the Windows user, chat endpoint and saved credential.'
+            }
+        }
+        Start-PortalWeb 'local' '127.0.0.1' $LocalPort
+        if ($LanIP) { Start-PortalWeb 'lan' $LanIP $LanPort }
+    } finally {
+        $env:PILOT_CHAT_API_KEY = $previousChatKey
+        $env:PILOT_CHAT_SCOPE = $previousChatScope
+    }
 } finally {
     $env:PILOT_DEMO=$previousDemo
     $env:PYTHONUTF8=$previousUtf8

@@ -1,0 +1,65 @@
+{% if inquiry_pending or inquiry_answered %}
+<section class="paper inquiries" id="inquiries" aria-labelledby="inquiries-title">
+  <div class="row-head">
+    <h2 id="inquiries-title">{% if inquiry_staff %}学生转交的问题{% else %}我的提问与老师答复{% endif %}</h2>
+    <span class="help">答疑记录不会更改项目办理状态。</span>
+  </div>
+  {% if inquiry_pending %}
+  <div class="row-head inquiry-group">
+    <h3>{% if inquiry_staff %}待我答复{% else %}等待老师答复{% endif %} · {{ inquiry_pending.paginator.count }}</h3>
+    {% if inquiry_pending.has_other_pages %}
+    <nav aria-label="待答问题分页">
+      {% if inquiry_pending.has_previous %}<a href="{% querystring waiting=inquiry_pending.previous_page_number %}#inquiries">上一页</a>{% endif %}
+      <span>{{ inquiry_pending.number }} / {{ inquiry_pending.paginator.num_pages }}</span>
+      {% if inquiry_pending.has_next %}<a href="{% querystring waiting=inquiry_pending.next_page_number %}#inquiries">下一页</a>{% endif %}
+    </nav>
+    {% endif %}
+  </div>
+  {% for item in inquiry_pending %}
+  <details class="inquiry-item" id="inquiry-{{ item.id }}">
+    <summary>
+      <span>{{ item.question|truncatechars:64 }}</span>
+      <small>{% if not inquiry_staff %}{% if item.recipient_role == 'xiaoya' %}小亚老师{% else %}文慧老师{% endif %} · {% endif %}{{ item.created_at|date:"m-d H:i" }}</small>
+      {% include "icon.html" with name="down" %}
+    </summary>
+    <p>{{ item.question|linebreaksbr }}</p>
+    {% if item.visible_project %}<a class="small-link" href="{% url 'project' item.visible_project %}">查看关联项目 {% include "icon.html" with name="arrow" %}</a>{% endif %}
+    {% if inquiry_staff %}
+    <form class="stack action-form" method="post" action="{% url 'reply_inquiry' item.id %}" data-confirm="答复会显示在提问学生的工作台，发送后不能修改。确认发送吗？">
+      {% csrf_token %}
+      <div class="field">
+        <label for="inquiry-reply-{{ item.id }}">答复学生</label>
+        <textarea id="inquiry-reply-{{ item.id }}" name="answer" maxlength="3000" rows="3" required placeholder="说明下一步，必要时指出可参考的材料和入口。"></textarea>
+      </div>
+      <div class="buttons"><button class="button primary" type="submit">发送答复</button></div>
+    </form>
+    {% endif %}
+  </details>
+  {% endfor %}
+  {% endif %}
+  {% if inquiry_answered %}
+  <div class="row-head inquiry-group">
+    <h3>已答复 · {{ inquiry_answered.paginator.count }}</h3>
+    {% if inquiry_answered.has_other_pages %}
+    <nav aria-label="答复记录分页">
+      {% if inquiry_answered.has_previous %}<a href="{% querystring replied=inquiry_answered.previous_page_number %}#inquiries">上一页</a>{% endif %}
+      <span>{{ inquiry_answered.number }} / {{ inquiry_answered.paginator.num_pages }}</span>
+      {% if inquiry_answered.has_next %}<a href="{% querystring replied=inquiry_answered.next_page_number %}#inquiries">下一页</a>{% endif %}
+    </nav>
+    {% endif %}
+  </div>
+  {% for item in inquiry_answered %}
+  <details class="inquiry-item" id="inquiry-{{ item.id }}">
+    <summary>
+      <span>{{ item.question|truncatechars:64 }}</span>
+      <small>{% if item.recipient_role == 'xiaoya' %}小亚老师{% else %}文慧老师{% endif %} · {{ item.answered_at|date:"m-d H:i" }}</small>
+      {% include "icon.html" with name="down" %}
+    </summary>
+    <p>{{ item.question|linebreaksbr }}</p>
+    <p class="inquiry-answer"><b>老师答复</b>{{ item.answer|linebreaksbr }}</p>
+    {% if item.visible_project %}<a class="small-link" href="{% url 'project' item.visible_project %}">查看关联项目 {% include "icon.html" with name="arrow" %}</a>{% endif %}
+  </details>
+  {% endfor %}
+  {% endif %}
+</section>
+{% endif %}

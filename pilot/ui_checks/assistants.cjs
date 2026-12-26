@@ -3,7 +3,6 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 const baseURL = process.argv[2];
 assert.match(baseURL, /^http:\/\/127\.0\.0\.1:\d+$/);
-const real = process.env.PILOT_TEST_MODEL === "1";
 const errors = [];
 const captures = process.env.PILOT_SCREENSHOTS;
 
@@ -41,17 +40,13 @@ async function run(page, el, op, status=200) {
 }
 async function inspect(page,kind,task) {
   const el=page.locator((task?".task ":"")+"[data-kind="+kind+"][data-assistant]");
-  await run(page,el,"inspect");
+  const details = await run(page,el,"inspect");
+  assert.equal(details.can_generate,false);
+  assert.equal(details.engine,"rules");
   await el.locator("[data-quote] mark").waitFor();
   await el.locator("[data-check]").last().click();
   assert.ok(await el.locator("[data-quote] mark").innerText());
-  if (real) {
-    const start = Date.now();
-    const result=await run(page,el,"generate");
-    assert.equal(result.engine,"model",result.message);
-    console.log(kind,Math.round((Date.now()-start)/100)/10,"s",result.checks[0].value);
-    await el.locator(".as-model").waitFor();
-  } else assert.equal(await el.locator("[data-op=generate]").isVisible(),false);
+  assert.equal(await el.locator("[data-op=generate]").isVisible(),false);
   for (const width of [320,390,768,1024,1366]) {
     await page.setViewportSize({width,height:900});
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
