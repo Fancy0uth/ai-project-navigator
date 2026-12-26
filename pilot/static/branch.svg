@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="340" height="258" viewBox="0 0 340 258" fill="none">
+ <defs>
+  <g id="leaf">
+   <path fill="#add785" fill-opacity=".14" stroke="#c5eeb5" stroke-width=".85" d="M0 0Q-8-23 11-43T47-70Q45-38 31-21 18-4 0 0Z"/>
+   <path stroke="#b4e394" stroke-width=".75" d="M-3 9C7-23 30-37 47-70M6-12l-1-19m2 17 22-12M15-26l1-16m0 15 17-9m-7-4 2-12m-2 13 11-6"/>
+  </g>
+  <g id="sprig">
+   <path stroke="#c4daaf" d="M0 0Q-2-58-42-94"/>
+   <use xlink:href="#leaf" transform="translate(-6 -35) rotate(-99) scale(.6)"/>
+   <use xlink:href="#leaf" transform="translate(-3 -22) rotate(-12) scale(.6)"/>
+   <use xlink:href="#leaf" transform="translate(-16 -60) rotate(-31) scale(.53)"/>
+   <use xlink:href="#leaf" transform="translate(-36 -88) rotate(-88) scale(.53)"/>
+  </g>
+ </defs>
+ <path d="M325 312Q226 276 199 176T92 34M338 314Q241 266 214 204T170 112M199 173Q197 139 130 130T23 67M215 211Q159 175 106 193T-10 172M227 228Q217 201 260 120T283 -6" stroke="#b8e69f" stroke-width="1.7"/>
+ <use xlink:href="#leaf" transform="translate(199 172) rotate(-22) scale(1.21)"/>
+ <use xlink:href="#leaf" transform="translate(239 242) rotate(38) scale(1.4)"/>
+ <use xlink:href="#leaf" transform="translate(216 202) rotate(-132) scale(1)"/>
+ <use xlink:href="#leaf" transform="translate(165 131) rotate(-88) scale(.9)"/>
+ <use xlink:href="#leaf" transform="translate(119 130) rotate(-108)"/>
+ <use xlink:href="#leaf" transform="translate(151 190) rotate(-92) scale(.83)"/>
+ <use xlink:href="#leaf" transform="translate(111 193) rotate(-137) scale(.86)"/>
+ <use xlink:href="#leaf" transform="translate(265 107) rotate(12)"/>
+ <use xlink:href="#leaf" transform="translate(154 89) rotate(-53) scale(.97)"/>
+ <use xlink:href="#sprig" transform="translate(237 163) rotate(3)"/>
+ <use xlink:href="#sprig" transform="translate(273 85) rotate(32) scale(.9)"/>
+ <use xlink:href="#sprig" transform="translate(147 83) rotate(-26) scale(.73)"/>
+ <use xlink:href="#sprig" transform="translate(74 115) rotate(5) scale(.66)"/>
+ <use xlink:href="#sprig" transform="translate(89 196) rotate(-46) scale(.83)"/>
+</svg>

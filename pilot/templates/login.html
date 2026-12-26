@@ -1,86 +1,49 @@
 {% extends "base.html" %}
-
+{% load static %}
 {% block title %}登录{% endblock %}
-
 {% block content %}
 <div class="entry-layout">
-  <section class="entry-story" aria-labelledby="entry-title">
-    <div>
-      <p class="entry-owner">创新创业管理中心</p>
-      <h1 id="entry-title">从一个想法<br>到一个项目</h1>
-      <p class="entry-description">提交你的创新创业想法，在同一处跟进项目进度、协作反馈和阶段成果。</p>
+  <div class="cover">
+    <img src="{% static 'campus.webp' %}" alt="" fetchpriority="high">
+    <div class="cover-copy">
+      <p class="cover-title">项目孵化工作台</p>
+      <p>提交申请、对接资源、跟进评审</p>
     </div>
-    <ol class="handoff" aria-label="项目协作角色">
-      <li><strong>学生</strong><span>提交想法与材料</span></li>
-      <li><strong>中心老师</strong><span>受理与资源协调</span></li>
-      <li><strong>导师</strong><span>项目指导与评审</span></li>
-    </ol>
-  </section>
-
-  <section class="panel login-panel" aria-labelledby="login-title">
-    <h2 id="login-title">登录工作台</h2>
-    <p class="muted">使用分配给你的账号登录。</p>
-    {% if error %}<p class="notice notice-error" id="login-error" role="alert">{{ error }}</p>{% endif %}
-    {% if form.non_field_errors %}<div class="notice notice-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
-    <form class="form-stack" method="post" {% if error %}aria-describedby="login-error"{% endif %}>
-      {% csrf_token %}
-      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-      <div class="field">
-        <label for="id_username">账号</label>
-        <input type="text" name="username" id="id_username" value="{{ request.POST.username|default:'' }}" autocomplete="username" maxlength="150" required>
-        {{ form.username.errors }}
+  </div>
+  <section class="login" aria-labelledby="login-title">
+    <div class="login-inner">
+      <h1 id="login-title">登录浦创汇</h1>
+      <p class="muted">请使用中心为你开通的账号。</p>
+      {% if error %}<p class="notice error" id="login-error" role="alert">{{ error }}</p>{% endif %}
+      <form class="stack" method="post"{% if error %} aria-describedby="login-error"{% endif %}>
+        {% csrf_token %}
+        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+        <div class="field">
+          <label for="id_username">账号</label>
+          <div class="with-icon">{% include 'icon.html' with name='user' %}
+            <input type="text" name="username" id="id_username" value="{{ request.POST.username|default:'' }}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="150" placeholder="请输入登录账号" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="id_password">密码</label>
+          <div class="with-icon">{% include 'icon.html' with name='lock' %}
+            <input type="password" name="password" id="id_password" autocomplete="current-password" placeholder="请输入密码" required>
+            <button type="button" hidden class="show-password" aria-controls="id_password" aria-label="显示密码" aria-pressed="false">{% include 'icon.html' with name='eye' %}</button>
+          </div>
+        </div>
+        <button class="button primary wide" type="submit">登录工作台 {% include 'icon.html' with name='arrow' %}</button>
+      </form>
+      <div class="access-help">
+        <a href="{% url 'activate' %}">激活账号</a>
+        <details class="password-help">
+          <summary>忘记密码？</summary>
+          <p>请向中心老师申请新的激活码，然后<a href="{% url 'activate' %}">重设密码</a>。</p>
+        </details>
       </div>
-      <div class="field">
-        <label for="id_password">密码</label>
-        <input type="password" name="password" id="id_password" autocomplete="current-password" required>
-        {{ form.password.errors }}
-      </div>
-      <button class="button primary login-submit" type="submit">登录</button>
-    </form>
-    {% if demo_quick and demo_accounts %}<a class="login-trial-link" href="#trial-signin">查看本机试用入口</a>{% endif %}
+      {% if demo_quick %}
+      <div class="local-entry"><a href="{% url 'demo' %}">{% include 'icon.html' with name='compass' %} 本机演示入口</a></div>
+      {% endif %}
+    </div>
   </section>
 </div>
-
-{% if demo_quick and demo_accounts %}
-<section class="panel trials-panel" id="trial-signin" aria-labelledby="trials-title">
-  <div class="section-heading">
-    <div>
-      <h2 id="trials-title">本机试用入口</h2>
-      <p class="muted">选择一个身份进入对应工作台。</p>
-    </div>
-  </div>
-  {% regroup demo_accounts by group as groups %}
-  <div class="trial-groups">
-    {% for group in groups %}
-    <section class="trial-group" aria-labelledby="trial-group-{{ forloop.counter }}">
-      <h3 id="trial-group-{{ forloop.counter }}">{{ group.grouper }}</h3>
-      <ul class="plain-list">
-        {% for account in group.list %}
-        <li>
-          <form action="{% url 'quick' %}" method="post">
-            {% csrf_token %}
-            <button class="trial-account" type="submit" name="username" value="{{ account.username }}" aria-label="以{{ account.label }}身份进入工作台">
-              <span>{{ account.label }}</span><span class="trial-account-enter" aria-hidden="true">进入</span>
-            </button>
-          </form>
-        </li>
-        {% endfor %}
-      </ul>
-      {% if group.grouper == '中心老师' %}
-      <section aria-labelledby="center-people-title">
-        <h4 id="center-people-title">其他中心人员</h4>
-        {% if center_people %}
-        <ul class="plain-list muted">
-          {% for person in center_people %}<li>{{ person }}</li>{% endfor %}
-        </ul>
-        {% else %}
-        <p class="muted">暂无登记</p>
-        {% endif %}
-      </section>
-      {% endif %}
-    </section>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
 {% endblock %}

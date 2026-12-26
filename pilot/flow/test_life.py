@@ -7,10 +7,11 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 
 from . import life
-from .core import Project
+from .core import DemoAccount, Project
 from .life_models import Review
 
 
+@override_settings(PILOT_DEMO=True)
 class LifeTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -18,19 +19,24 @@ class LifeTests(TestCase):
         for actor in ("student", "xiaoya", "mentor", "wenhui"):
             user = User.objects.create_user(username=actor)
             user.groups.add(Group.objects.create(name=actor))
+            DemoAccount.objects.create(user=user, key=actor)
             cls.users[actor] = user
         cls.other = User.objects.create_user(username="other")
         cls.other.groups.add(Group.objects.get(name="student"))
+        DemoAccount.objects.create(user=cls.other, key="student2")
         cls.alias = User.objects.create_user(username="wenhui_alias")
         cls.alias.groups.add(Group.objects.get(name="wenhui"))
         cls.other_mentor = User.objects.create_user(username="other_mentor")
         cls.other_mentor.groups.add(Group.objects.get(name="mentor"))
+        DemoAccount.objects.create(user=cls.other_mentor, key="mentor2")
 
     def setUp(self):
         media = self.enterContext(TemporaryDirectory())
         self.enterContext(override_settings(MEDIA_ROOT=media))
         self.project = Project.objects.create(
-            title="绿芽虚构试用项目", student=self.users["student"], mentor=self.users["mentor"],
+            title="绿芽虚构试用项目",
+            student=self.users["student"],
+            mentor=self.users["mentor"],
             sim_date=date(2026, 4, 10),
         )
 
@@ -57,10 +63,15 @@ class LifeTests(TestCase):
         return SimpleUploadedFile(name, b"synthetic test attachment")
 
     def submit(self):
-        self.act("student", "save_draft", {"support": "希望预约试验场地"}, {
-            "ppt": self.upload("申请.pptx"),
-            "team": self.upload("团队.pdf"),
-        })
+        self.act(
+            "student",
+            "save_draft",
+            {"support": "希望预约试验场地"},
+            {
+                "ppt": self.upload("申请.pptx"),
+                "team": self.upload("团队.pdf"),
+            },
+        )
         self.act("student", "submit")
 
     def pitch(self, decision, note="经会议讨论决定。"):
@@ -70,11 +81,15 @@ class LifeTests(TestCase):
     def contract(self):
         self.submit()
         self.pitch("pass")
-        self.act("student", "submit_signing", files={
-            "roadmap": self.upload("三个月路线图.pdf"),
-            "budget": self.upload("用款.xlsx"),
-            "members": self.upload("成员.pdf"),
-        })
+        self.act(
+            "student",
+            "submit_signing",
+            files={
+                "roadmap": self.upload("三个月路线图.pdf"),
+                "budget": self.upload("用款.xlsx"),
+                "members": self.upload("成员.pdf"),
+            },
+        )
         self.act("wenhui", "register_contract", {"signed": True, "contract_date": "2026-04-10"})
 
     def advance(self, today):
@@ -105,13 +120,25 @@ class LifeTests(TestCase):
         self.act("xiaoya", "pitch_decide", {"decision": "revise", "rationale": "补首轮数据"})
         for number, decision in ((2, "revise"), (3, "pass")):
             payload = {"note": f"第 {number} 轮补件"}
-            life.perform(self.project, self.users["student"], "life_submit_revision", payload, {
-                "material": self.upload(f"第{number}轮数据.xlsx"),
-            })
+            life.perform(
+                self.project,
+                self.users["student"],
+                "life_submit_revision",
+                payload,
+                {
+                    "material": self.upload(f"第{number}轮数据.xlsx"),
+                },
+            )
             self.pitch(decision)
         self.assert_stage("passed")
-        self.assertEqual(list(self.project.pitch_rounds.values_list("decision", flat=True)), ["revise", "revise", "pass"])
-        rounds = [item for label, item in life.details(self.project, self.users["student"]) if label.startswith("Pitch 第")]
+        self.assertEqual(
+            list(self.project.pitch_rounds.values_list("decision", flat=True)), ["revise", "revise", "pass"]
+        )
+        rounds = [
+            item
+            for label, item in life.details(self.project, self.users["student"])
+            if label.startswith("Pitch 第")
+        ]
         self.assertEqual(len(rounds), 3)
         self.assertIn("补首轮数据", rounds[0])
         self.assertIn("录入人 xiaoya", rounds[2])
@@ -145,9 +172,16 @@ class LifeTests(TestCase):
         self.assertFalse(life.actions(self.project, self.other_mentor))
         self.assertFalse(life.details(self.project, self.other_mentor))
         with self.assertRaises(PermissionDenied):
-            life.perform(self.project, self.other_mentor, "life_review_schedule", {
-                **data, "meeting_at": "2026-07-10T14:00",
-            }, {})
+            life.perform(
+                self.project,
+                self.other_mentor,
+                "life_review_schedule",
+                {
+                    **data,
+                    "meeting_at": "2026-07-10T14:00",
+                },
+                {},
+            )
         self.act("mentor", "review_schedule", {**data, "meeting_at": "2026-07-10T14:00"})
         original = life.actions(self.project, self.users["student"])[0]["form"].initial
         self.act("student", "review_confirm_student", data)
@@ -181,9 +215,16 @@ class LifeTests(TestCase):
         self.contract()
         self.advance(date(2026, 7, 10))
         data = self.organize(self.project.reviews.get())
-        self.act("mentor", "review_decide", {
-            **data, "decision": "extend", "rationale": "复核额外实验数据", "next_due_on": "2026-08-10",
-        })
+        self.act(
+            "mentor",
+            "review_decide",
+            {
+                **data,
+                "decision": "extend",
+                "rationale": "复核额外实验数据",
+                "next_due_on": "2026-08-10",
+            },
+        )
         self.assert_stage("extended")
         self.assertNotIn("life_close", self.available("wenhui"))
         next_review = self.project.reviews.get(kind=Review.Kind.FOLLOWUP)
@@ -221,9 +262,14 @@ class LifeTests(TestCase):
 
     def test_file_validation_precedes_saving_any_attachment(self):
         with self.assertRaises(ValidationError):
-            self.act("student", "save_draft", {"support": "预约试验场地"}, {
-                "ppt": self.upload("申请.pptx"),
-                "team": self.upload("非法扩展名.invalid"),
-            })
+            self.act(
+                "student",
+                "save_draft",
+                {"support": "预约试验场地"},
+                {
+                    "ppt": self.upload("申请.pptx"),
+                    "team": self.upload("非法扩展名.invalid"),
+                },
+            )
         self.assertFalse(self.project.attachment_set.exists())
         self.assert_stage("draft")

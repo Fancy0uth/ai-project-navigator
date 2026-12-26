@@ -1,0 +1,5 @@
+<dl class="records">
+{% for label,value in rows %}
+  <div><dt>{{ label }}</dt><dd>{{ value|default_if_none:"未填写"|linebreaksbr }}</dd></div>
+{% endfor %}
+</dl>

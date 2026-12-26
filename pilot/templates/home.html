@@ -1,82 +1,137 @@
 {% extends "base.html" %}
-
 {% block title %}{% if role == 'student' %}我的项目{% elif role == 'mentor' %}导师工作台{% else %}中心老师工作台{% endif %}{% endblock %}
-
 {% block content %}
-<header class="page-heading home-heading">
+<header class="page-heading home-head">
   <div>
+    {% if role == 'student' %}<h1>我的项目</h1>
+    {% elif role == 'mentor' %}<h1>导师工作台</h1>
+    {% else %}<h1>中心老师工作台</h1>{% endif %}
+    <p class="today">{% if not demo %}<time datetime="{{ today|date:'Y-m-d' }}">{{ today|date:"Y 年 n 月 j 日" }}</time><span class="divider">/</span>{% else %}演示区仅供体验，请勿提交真实资料。{% endif %}
+      {% if q or stage %}筛选结果中有 {{ task_count }} 件待办{% elif task_count %}有 <strong>{{ task_count }}</strong> 件事待你办理{% else %}当前没有待办{% endif %}
+    </p>
+  </div>
+  <div class="buttons">
+    {% if demo %}<a class="button secondary" href="{% url 'kit' %}">{% include 'icon.html' with name='download' %} 演示材料</a>{% endif %}
     {% if role == 'student' %}
-      <h1>我的项目</h1>
-      <p>发起项目，查看进展，按办理指引提交材料。</p>
-    {% elif role == 'mentor' %}
-      <h1>导师工作台</h1>
-      <p>查看已分配的项目和指导事项。项目导师可办理评审与毕业决定，审批天使月报。</p>
-    {% else %}
-      <h1>中心老师工作台</h1>
-      <p>查看当前项目的阶段和待办，进入项目办理。</p>
+      {% if all_count or q or stage %}<a class="button primary" href="#create" data-create>{% include 'icon.html' with name='plus' %} 发起项目</a>{% endif %}
+    {% elif can_manage %}
+      <a class="button secondary" href="{% url 'accounts' %}">{% include 'icon.html' with name='people' %} 开通账号</a>
     {% endif %}
   </div>
-  <a class="button secondary" href="{% url 'kit' %}">下载示例资料</a>
 </header>
-
 {% if role == 'student' %}
-<section class="new-project" aria-labelledby="new-title">
+<section class="paper create-project{% if new_form.errors or not all_count and not q and not stage %} visible{% endif %}" id="create" aria-labelledby="create-title">
   <div>
-    <h2 id="new-title">发起项目</h2>
-    <p>先给想法起个名字。创建后可填写项目内容。</p>
+    <h2 id="create-title">{% if not all_count and not q and not stage %}发起第一个项目{% else %}新建入孵申请{% endif %}</h2>
+    <p>先保存草稿，正式提交后中心才能查看。</p>
+    <a href="{% url 'templates' %}" class="small-link">{% include 'icon.html' with name='download' %} 下载申请与签署模板</a>
   </div>
-  <form class="new-project-form" action="{% url 'new' %}" method="post">
-    {% csrf_token %}
+  <form method="post" action="{% url 'new' %}" class="create-form">
+    {% csrf_token %}{{ new_form.token }}
     <div class="field">
       <label for="project-title">项目名称</label>
-      <input type="text" id="project-title" name="title" maxlength="160" placeholder="例如：实验室设备预约小程序" required>
+      <input type="text" name="title" value="{{ new_form.title.value|default:'' }}" id="project-title" maxlength="160" placeholder="填写团队正在推进的项目" required{% if new_form.errors %} aria-invalid="true" aria-describedby="title-error"{% endif %}>
+      {% if new_form.errors %}<div class="errorlist" id="title-error">{{ new_form.errors }}</div>{% endif %}
     </div>
-    <button class="button light" type="submit">创建项目</button>
+    <button class="button primary" type="submit">创建草稿</button>
   </form>
+  {% if all_count or q or stage %}<a href="#" data-close-create class="close" aria-label="收起新建项目">{% include 'icon.html' with name='close' %}</a>{% endif %}
 </section>
 {% endif %}
-
-<section class="panel project-list" aria-labelledby="project-list-title">
-  <div class="section-heading">
-    <div>
-      <h2 id="project-list-title">项目列表</h2>
-      <p class="muted">{{ projects|length }} 个项目</p>
-    </div>
+{% if recent and page.number == 1 %}
+<section class="paper recent">
+  <div>
+    <div class="recent-line">{% include 'icon.html' with name='inbox' %} 最近进展 <time datetime="{{ recent.updated|date:'c' }}">{{ recent.updated|date:'m-d H:i' }}</time></div>
+    <h2>{{ recent.title }}</h2><p>{{ recent.last_update|truncatechars:128 }}</p>
+  </div>
+  <a href="{% url 'project' recent.id %}" class="button secondary">查看详情 {% include 'icon.html' with name='arrow' %}</a>
+</section>
+{% endif %}
+{% if spotlight and page.number == 1 %}
+<section class="briefing{% if not up_next %} single{% endif %}" aria-label="待办概览">
+  <div class="focus">
+    <div class="focus-meta">{% include 'icon.html' with name='inbox' %}<span>待我办理</span><span class="focus-stage">{{ spotlight.stage_label }}</span></div>
+    <h2>{{ spotlight.next_step }}</h2>
+    <p>{{ spotlight.title }}</p>
+    <a class="button bright" href="{% url 'project' spotlight.id %}#{{ spotlight.anchor }}">进入办理 {% include 'icon.html' with name='arrow' %}</a>
+  </div>
+  {% if up_next %}
+  <div class="queue">
+    <div class="row-head"><h2>其他待办</h2><a class="small-link" href="?scope=todo#projects">查看全部 {% include 'icon.html' with name='chevron' %}</a></div>
+    <ul class="plain">
+    {% for entry in up_next %}
+      <li><a href="{% url 'project' entry.project.id %}#{{ entry.task.anchor }}">
+        <span><strong>{{ entry.task.title }}</strong><small>{{ entry.project.title }}</small></span>
+        {% include 'icon.html' with name='chevron' %}
+      </a></li>
+    {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+{% if all_count or q or stage or role != 'student' %}
+<section class="roster paper" id="projects" aria-label="项目列表">
+  <div class="roster-controls">
+    <nav class="scopes" aria-label="项目范围">
+      <a href="{% querystring scope='all' page=None %}#projects"{% if scope == 'all' %} aria-current="page"{% endif %}>全部项目 <span>{{ all_count }}</span></a>
+      <a href="{% querystring scope='todo' page=None %}#projects"{% if scope == 'todo' %} aria-current="page"{% endif %}>有待办 <span>{{ pending_count }}</span></a>
+      <a href="{% querystring scope='done' page=None %}#projects"{% if scope == 'done' %} aria-current="page"{% endif %}>已结束 <span>{{ done_count }}</span></a>
+    </nav>
+    <form class="filters" method="get" action="#projects" role="search">
+      <input type="hidden" name="scope" value="{{ scope }}">
+      <label class="sr" for="stage">筛选项目阶段</label>
+      <select name="stage" id="stage">
+        <option value="">全部阶段</option>
+        {% for value,label in stages %}{% if role == 'student' or value != 'draft' %}
+        <option value="{{ value }}"{% if stage == value %} selected{% endif %}>{{ label }}</option>
+        {% endif %}{% endfor %}
+      </select>
+      <div class="search">
+        <label class="sr" for="project-query">搜索项目</label>
+        <input type="search" id="project-query" name="q" value="{{ q }}" maxlength="120" placeholder="{% if role == 'wenhui' or role == 'xiaoya' %}项目、学生或导师{% else %}搜索项目名称{% endif %}">
+        <button type="submit" aria-label="搜索项目">{% include 'icon.html' with name='search' %}</button>
+      </div>
+      {% if q or stage %}<a href="?scope={{ scope }}#projects" class="link">清除筛选</a>{% endif %}
+    </form>
   </div>
   {% if projects %}
-  <div class="roster-head" aria-hidden="true">
-    <span>项目名称</span>
-    <span>当前阶段</span>
-    <span>下一步</span>
+  <div class="grid-line roster-label" aria-hidden="true"><span>项目名称</span><span>当前阶段</span>
+    <span>{% if role == 'student' %}项目导师{% else %}学生负责人{% endif %}</span><span>下一步</span>
   </div>
-  <ul class="plain-list roster">
+  <ul class="plain">
     {% for item in projects %}
     <li>
-      <a class="roster-row" href="{% url 'project' item.id %}">
-        <span class="roster-title">
-          <strong>{{ item.title }}</strong>
-          {% if item.action_count %}<span class="task-count">{{ item.action_count }} 项可办理</span>{% endif %}
+      <a class="grid-line roster-row" href="{% url 'project' item.id %}">
+        <span class="project-name"><strong>{{ item.title }}</strong>
+          {% if item.action_count %}<small class="task-count">{{ item.action_count }} 件待办</small>{% endif %}
         </span>
-        <span class="roster-stage"><span class="visually-hidden">当前阶段</span><span class="stage-badge">{{ item.stage_label }}</span></span>
-        <span class="roster-next"><span class="visually-hidden">下一步</span>{{ item.next_step|default:"暂无下一步" }}</span>
-        <span class="roster-chevron" aria-hidden="true"></span>
+        <span class="stage"><span class="badge{% if item.finished %} quiet{% elif item.stage == 'revision' or item.stage == 'graduating' %} pending{% endif %}">{{ item.stage_label }}</span></span>
+        <span class="contact">
+          {% if item.guest %}临时指导
+          {% elif role == 'student' %}<span class="sr">项目导师</span>{% if item.mentor %}{{ item.mentor.get_full_name|default:item.mentor.username }}{% else %}尚未指定{% endif %}
+          {% else %}<span class="sr">学生负责人</span>{{ item.student.get_full_name|default:item.student.username }}{% endif %}
+        </span>
+        <span class="next{% if item.action_count %} actionable{% endif %}"><span class="sr">下一步</span>{{ item.next_step }}</span>
+        {% include 'icon.html' with name='chevron' %}
       </a>
     </li>
     {% endfor %}
   </ul>
+  {% include 'pager.html' %}
   {% else %}
   <div class="empty">
-    {% if role == 'student' %}
-    <h3>还没有项目</h3>
-    <p>在上方输入项目名称，即可创建第一个项目。</p>
-    {% elif role == 'mentor' %}
-    <h3>暂无分配给你的项目</h3>
-    <p>分配项目或指导事项后，项目会显示在这里。</p>
-    {% else %}
-    <h3>暂无可查看的项目</h3>
-    <p>有项目进入你的办理范围后，项目会显示在这里。</p>
+    {% include 'icon.html' with name='folder' %}
+    {% if q or stage %}
+      <h2>没有匹配的项目</h2><a href="{% url 'home' %}">查看全部项目</a>
+    {% elif scope == 'done' %}<h2>暂无已结束的项目</h2><p>结项或停止复评的项目会保留在这里。</p>
+    {% elif scope == 'todo' %}<h2>暂时没有待办</h2><a href="{% url 'home' %}">查看全部项目</a>
+    {% elif role == 'mentor' %}<h2>暂无分配给你的项目</h2><p>中心指派项目或指导事项后，你可以在这里查看和反馈。</p>
+    {% else %}<h2>暂无已提交的申请</h2><p>学生提交入孵申请后，项目会显示在此处。</p>
+      {% if can_manage %}<a href="{% url 'accounts' %}">为学生和导师开通账号</a>{% endif %}
     {% endif %}
   </div>
   {% endif %}
 </section>
+{% endif %}
 {% endblock %}

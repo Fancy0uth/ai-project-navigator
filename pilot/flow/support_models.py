@@ -14,10 +14,10 @@ class SupportRequest(models.Model):
 
     class Status(models.TextChoices):
         DRAFT = "draft", "草稿"
-        SUBMITTED = "submitted", "待 文慧 办理"
+        SUBMITTED = "submitted", "待文慧办理"
         SUPPLEMENT = "supplement", "待学生补件"
         MENTOR = "mentor", "待导师反馈"
-        HANDLING = "handling", "待 文慧 落实"
+        HANDLING = "handling", "待文慧落实"
         IMPLEMENTED = "implemented", "已落实"
         REJECTED = "rejected", "审批未通过"
 
@@ -32,7 +32,9 @@ class SupportRequest(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=("project", "draft_token"), name="unique_support_draft_token")]
+        constraints = [
+            models.UniqueConstraint(fields=("project", "draft_token"), name="unique_support_draft_token")
+        ]
         ordering = ("pk",)
 
 
@@ -57,10 +59,12 @@ class SupportRecord(models.Model):
         SUBMIT = "submit", "正式提交"
         RETURN = "return", "要求补件"
         SUPPLEMENT = "supplement", "补交材料"
-        REPLY = "reply", "文慧 回复"
+        REPLY = "reply", "文慧回复"
         ASSIGN = "assign", "指派导师"
+        WITHDRAW = "withdraw", "撤回指导指派"
         FEEDBACK = "feedback", "导师提交反馈"
         APPROVE = "approve", "正式批准"
+        REQUIRE = "require", "转入正式审批"
         REJECT = "reject", "正式审批未通过"
         IMPLEMENT = "implement", "登记落实"
 
@@ -77,19 +81,25 @@ class SupportRecord(models.Model):
 
 class GuidanceAssignment(models.Model):
     request = models.ForeignKey(SupportRequest, on_delete=models.CASCADE, related_name="guidance")
-    mentor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="guidance_assignments")
+    mentor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="guidance_assignments"
+    )
     material = models.ForeignKey(SupportMaterial, on_delete=models.RESTRICT)
     share_attachment = models.BooleanField(default=False)
     brief = models.TextField()
     feedback = models.TextField(blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
                 fields=("request",),
-                condition=models.Q(submitted_at__isnull=True),
+                condition=models.Q(submitted_at=None, withdrawn_at=None),
                 name="unique_pending_guidance",
             )
         ]
@@ -99,12 +109,13 @@ class GuidanceAssignment(models.Model):
 class MonthlyReport(models.Model):
     class Status(models.TextChoices):
         SUBMITTED = "submitted", "已提交"
-        PENDING = "pending", "待 项目导师 审批"
+        PENDING = "pending", "待项目导师审批"
         APPROVED = "approved", "审批通过"
         REJECTED = "rejected", "审批未通过"
 
     project = models.ForeignKey("flow.Project", on_delete=models.CASCADE, related_name="monthly_reports")
     month = models.DateField()
+    version = models.PositiveIntegerField(default=1)
     progress = models.TextField()
     next_steps = models.TextField()
     attachment = models.OneToOneField(
@@ -117,5 +128,9 @@ class MonthlyReport(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=("project", "month"), name="unique_monthly_report_month")]
-        ordering = ("-month",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("project", "month", "version"), name="unique_monthly_report_version"
+            )
+        ]
+        ordering = ("-month", "-version")

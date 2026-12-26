@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}账号管理{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><h1>账号管理</h1>
+    <p>为学生和导师开通账号。激活后，导师才会出现在指派名单中。</p>
+  </div>
+</header>
+<div class="people-layout">
+  <section class="paper">
+    <h2>开通账号</h2>
+    <form method="post" class="stack" data-invite>
+      {% csrf_token %}<input type="hidden" name="action" value="invite">
+      {% include "fields.html" %}
+      <button type="submit" class="button primary">生成一次性激活码</button>
+    </form>
+    <p class="help">激活码 7 天内有效，只能使用一次。请单独交给本人。</p>
+  </section>
+  <section class="paper">
+    <div class="row-head">
+      <h2>成员名单 <small>{{ page.paginator.count }}</small></h2>
+      <form method="get" class="search" role="search">
+        <label for="people-query" class="sr">搜索姓名或账号</label>
+        <input type="search" id="people-query" name="q" value="{{ q }}" placeholder="搜索姓名或账号" maxlength="100">
+        <button aria-label="搜索成员" type="submit">{% include "icon.html" with name="search" %}</button>
+      </form>
+    </div>
+    <ul class="plain people-list">
+    {% for person in page %}
+      <li>
+        <div class="person">
+          <span class="avatar" aria-hidden="true">{{ person.first_name|slice:":1" }}</span>
+          <div><strong>{{ person.get_full_name }}</strong>
+            <span>{{ person.username }} · {{ person.role_label }}</span>
+          </div>
+        </div>
+        <div>
+          {% if person.is_active %}<span class="badge">已激活</span>
+          {% elif person.pauses %}<span class="badge quiet">已停用</span>
+          {% elif person.pending_codes %}<span class="badge pending">待激活</span>{% else %}<span class="badge quiet">未激活</span>{% endif %}
+          {% if person.pending_codes %}<small>激活码至 {{ person.pending_codes.0.expires_at|date:"m-d H:i" }}</small>{% endif %}
+        </div>
+        <form class="person-actions" method="post">
+          {% csrf_token %}<input type="hidden" name="username" value="{{ person.username }}">
+          <button class="link" name="action" value="reissue" data-confirm="为 {{ person.username }} 重新发码？之前的激活码将失效。新码使用后会重设登录密码。">重新发码</button>
+          {% if person.pending_codes %}<button class="link danger" name="action" value="revoke" data-confirm="确定撤销 {{ person.username }} 的未用激活码吗？">撤销</button>{% endif %}
+        </form>
+        {% if person.is_active %}
+        <details class="pause-person">
+          <summary class="danger">停用</summary>
+          <form class="stack" method="post" data-confirm="确定停用 {{ person.username }} 吗？原密码、未用激活码和现有登录将失效。项目记录会保留。">
+            {% csrf_token %}<input type="hidden" name="username" value="{{ person.username }}">
+            <label for="reason-{{ person.pk }}">停用 {{ person.get_full_name }} 的原因</label>
+            <input id="reason-{{ person.pk }}" name="reason" required maxlength="300">
+            <p class="help">成员将无法登录。若需要恢复访问，请重新发码并让本人激活。</p>
+            <button class="button secondary danger" name="action" value="pause">确认停用</button>
+          </form>
+        </details>
+        {% elif person.pauses %}<div class="paused-note">停用原因　{{ person.pauses.0.reason }}。重新发码后，成员可通过激活恢复访问。</div>{% endif %}
+      </li>
+    {% empty %}
+      <li class="empty">{% if q %}没找到匹配的成员。<a href="{% url 'accounts' %}">查看全部</a>{% else %}开通第一个账号后，成员会出现在这里。{% endif %}</li>
+    {% endfor %}
+    </ul>
+    {% include "pager.html" %}
+    {% if center_people %}<h3>其他中心人员</h3><p class="muted">{{ center_people|join:"、" }}（仅列名）</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

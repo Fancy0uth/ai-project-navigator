@@ -1,0 +1,8 @@
+<ol class="timeline plain">
+  {% for event in entries %}
+    <li><div>
+      <strong>{% if event.actor %}{{ event.actor.get_full_name|default:event.actor.username }}{% else %}系统{% endif %}</strong>
+      <time datetime="{{ event.created_at|date:'c' }}">{{ event.created_at|date:"Y-m-d H:i" }}</time>
+    </div><p>{{ event.note|linebreaksbr }}</p></li>
+  {% endfor %}
+</ol>

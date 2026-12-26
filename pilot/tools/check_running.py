@@ -1,5 +1,6 @@
-"""Check the six trial logins and their dashboards on the running workstation."""
+"""Read-only smoke checks for a workstation, with optional sign-in of demo seats only."""
 
+import argparse
 import http.cookiejar
 import re
 import ssl
@@ -7,20 +8,16 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-
-TRIAL_DASHBOARDS = {
+RUNTIME = Path(__file__).resolve().parents[2] / ".trial"
+HEADINGS = {
     "student": "我的项目",
-    "student2": "我的项目",
     "xiaoya": "中心老师工作台",
     "wenhui": "中心老师工作台",
     "mentor": "导师工作台",
-    "mentor2": "导师工作台",
 }
-LOCAL = "http://127.0.0.1:8743"
-RUNTIME = Path(__file__).resolve().parents[2] / ".trial"
 
 
-def session(tls):
+def session(tls=None):
     return urllib.request.build_opener(
         urllib.request.ProxyHandler({}),
         urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
@@ -45,48 +42,63 @@ def check(condition, message):
 
 def csrf(page):
     token = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', page)
-    check(token is not None, "登录表单缺少 CSRF 字段")
+    check(token, "Missing CSRF protection")
     return token.group(1)
 
 
-def check_local_entry(page):
-    accounts = re.findall(r'<button\b[^>]*name="username"[^>]*value="([^"]+)"', page)
-    check(len(accounts) == len(TRIAL_DASHBOARDS) and set(accounts) == set(TRIAL_DASHBOARDS),
-          "本机快速登录应只包含六个试用账号")
-    check("小亚" in page and "文慧" in page, "本机入口缺少两位中心老师")
-    check('id="center-people-title"' in page, "本机入口缺少其他中心人员名单")
+def inspect_entry(base, tls, demo):
+    client = session(tls)
+    check(fetch(client, base + "/health/")[1] == "ready", "Service not ready")
+    page = fetch(client, base + "/login/")[1]
+    check('href="/activate/"' in page and 'action="/quick/"' not in page, "Unexpected login UI")
+    check(('href="/demo/"' in page) == demo, "Unexpected demo access")
+    check("浦创汇" in page and "app.css" in page, "Login page incomplete")
+    print("Entry OK", base)
 
 
 def main():
-    host = (RUNTIME / "tls/host.txt").read_text().strip()
-    remote = f"https://{host}:8744"
-    tls = ssl.create_default_context(cafile=str(RUNTIME / "tls/crt.pem"))
-    check(fetch(session(tls), LOCAL + "/health/")[1] == "ready", "本机服务未就绪")
-    check_local_entry(fetch(session(tls), LOCAL + "/login/")[1])
-
-    login_url = remote + "/login/"
-    for username, heading in TRIAL_DASHBOARDS.items():
-        opener = session(tls)
-        page = fetch(opener, login_url)[1]
-        check("/quick/" not in page, "局域网登录页出现本机快速登录入口")
-        check('id="center-people-title"' not in page, "局域网登录页出现本机人员名单")
-        credentials = (RUNTIME / "accounts" / f"{username}.txt").read_text(encoding="utf-8-sig")
-        password = next(line.removeprefix("密码 ") for line in credentials.splitlines() if line.startswith("密码 "))
-        url, home = fetch(opener, login_url, {
-            "csrfmiddlewaretoken": csrf(page),
-            "username": username,
-            "password": password,
-        })
-        check(url.rstrip("/") == remote, f"{username} 登录后未进入工作台")
-        check(f"<h1>{heading}</h1>" in home, f"{username} 工作台与账号身份不符")
-        project_paths = list(dict.fromkeys(re.findall(r'href="(/project/\d+/)"', home)))
-        for path in project_paths:
-            project_url, project = fetch(opener, remote + path)
-            check(project_url.endswith(path) and 'class="page-heading project-heading"' in project,
-                  f"{username} 无法打开工作台中的项目 {path}")
-        print(f"{username} · HTTPS 登录通过，可见项目 {len(project_paths)}")
-
-    print("本机入口及局域网登录检查通过，未修改项目。")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--lan", action="store_true")
+    parser.add_argument("--demo", action="store_true")
+    parser.add_argument("--local-port", type=int, default=8743)
+    parser.add_argument("--lan-port", type=int, default=8744)
+    args = parser.parse_args()
+    local = f"http://127.0.0.1:{args.local_port}"
+    inspect_entry(local, None, args.demo)
+    remote = None
+    tls = None
+    if args.lan:
+        host = (RUNTIME / "tls/host.txt").read_text().strip()
+        remote = f"https://{host}:{args.lan_port}"
+        tls = ssl.create_default_context(cafile=str(RUNTIME / "tls/crt.pem"))
+        inspect_entry(remote, tls, False)
+    if not args.demo:
+        return
+    demo = fetch(session(), local + "/demo/")[1]
+    names = re.findall(r'<button\b[^>]*name="username"[^>]*value="([^"]+)"', demo)
+    check(
+        len(names) == 4 and {name.removeprefix("demo.") for name in names} == set(HEADINGS),
+        "Only four demo accounts should have quick login",
+    )
+    for username in names:
+        user = username.removeprefix("demo.")
+        start = remote or local
+        client = session(tls)
+        login = f"{start}/login/" if remote else f"{start}/demo/"
+        fields = {"username": username, "csrfmiddlewaretoken": csrf(fetch(client, login)[1])}
+        if remote:
+            text = (RUNTIME / "accounts" / (username + ".txt")).read_text(encoding="utf-8-sig")
+            fields["password"] = next(
+                line.removeprefix("密码 ") for line in text.splitlines() if line.startswith("密码 ")
+            )
+        url, home = fetch(client, f"{start}/login/" if remote else f"{start}/quick/", fields)
+        check(url.rstrip("/") == start and HEADINGS[user] in home, f"Sign in failed for {username}")
+        check('href="/accounts/"' not in home and 'href="/kit/"' in home, "Invalid demo rights")
+        paths = list(dict.fromkeys(re.findall(r'href="(/project/\d+/)"', home)))
+        for path in paths:
+            url, project = fetch(client, start + path)
+            check(url.endswith(path) and "project-heading" in project, "Could not open an assigned project")
+        print(f"Demo {username} OK, {len(paths)} project pages on first screen")
 
 
 if __name__ == "__main__":

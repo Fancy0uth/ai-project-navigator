@@ -1,0 +1,16 @@
+{% for hidden in form.hidden_fields %}
+  {{ hidden }}{% if hidden.errors %}<div class="notice error" role="alert">{{ hidden.errors }}</div>{% endif %}
+{% endfor %}
+{% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+{% for field in form.visible_fields %}
+  <div class="field{% if field.errors %} invalid{% endif %}">
+    {% if field.field.widget.input_type == 'checkbox' %}
+    <label class="checkline" for="{{ field.id_for_label }}">{{ field }} <span>{{ field.label }}</span></label>
+    {% else %}
+    <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required and '可选' not in field.label %}<small>选填</small>{% endif %}</label>
+    {{ field }}
+    {% endif %}
+    {% if field.help_text %}<div class="help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}
+    {{ field.errors }}
+  </div>
+{% endfor %}

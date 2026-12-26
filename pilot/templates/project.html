@@ -1,145 +1,199 @@
 {% extends "base.html" %}
-
-{% block title %}{{ project.title }}{% endblock %}
-
+{% block title %}{{ project.display_title }}{% endblock %}
 {% block content %}
-<nav class="breadcrumbs" aria-label="当前位置">
-  <a href="{% url 'home' %}">返回工作台</a>
-  <span aria-hidden="true">/</span>
-  <span aria-current="page">项目详情</span>
+<nav class="crumbs" aria-label="当前位置">
+  <a class="back" href="{% url 'home' %}">{% include 'icon.html' with name='back' %} 返回工作台</a>
+  <span>项目编号 {{ project.pk|stringformat:"04d" }}</span>
+  {% if demo %}<span>演示日期 {{ clock_date }}</span>{% endif %}
 </nav>
-
 <header class="page-heading project-heading">
-  <h1>{{ project.title }}</h1>
-  <p class="project-status">当前阶段 <span class="stage-badge">{{ project.stage_label }}</span></p>
-</header>
-
-{% if role == 'student' and project.stage == 'closed' %}
-<section class="panel detail-panel" aria-labelledby="receipt-title">
-  <h2 id="receipt-title">项目回执</h2>
-  {% if details %}
-  <dl class="details">
-    {% for label, value in details %}
-    <div>
-      <dt>{{ label }}</dt>
-      <dd>{{ value|default_if_none:"未填写" }}</dd>
+  <div>
+    <div class="project-title"><h1>{{ project.display_title }}</h1>
+      <span class="badge{% if summary.finished %} quiet{% endif %}">{{ project.stage_label }}</span>
     </div>
-    {% endfor %}
-  </dl>
-  {% else %}
-  <p class="muted">项目已结案。</p>
+    {% if not summary.guest %}
+    <p class="owners">
+      <span>学生负责人 <b>{{ project.student.get_full_name|default:project.student.username }}</b></span>
+      <span>项目导师 <b>{% if project.mentor %}{{ project.mentor.get_full_name|default:project.mentor.username }}{% else %}待指定{% endif %}</b></span>
+      {% if project.contract_date %}<span>合同日 <b>{{ project.contract_date|date:"Y-m-d" }}</b></span>{% endif %}
+    </p>
+    {% else %}<p>你受邀为此项目提供指导，可查看分配给你的说明和共享材料。</p>{% endif %}
+  </div>
+  {% if role == 'student' and not receipt and not summary.finished %}
+  <a class="button secondary" href="{% url 'templates' %}">{% include 'icon.html' with name='download' %} 下载空白模板</a>
   {% endif %}
+</header>
+{% if steps and not receipt %}
+<ol class="steps plain" aria-label="项目进度">
+  {% for name,state,anchor in steps %}
+    <li class="{{ state }}"{% if state == 'current' %} aria-current="step"{% endif %}>
+      <span class="node">{% if state == 'done' %}{% include 'icon.html' with name='check' %}<span class="sr">已完成</span>{% else %}{{ forloop.counter }}{% endif %}</span>
+      <span>{% if anchor %}<a href="#{{ anchor }}"{% if state == 'done' %} aria-label="查看{{ name }}记录"{% endif %}>{{ name }}</a>{% else %}{{ name }}{% endif %}</span>
+    </li>
+  {% endfor %}
+</ol>
+{% endif %}
+{% if receipt %}
+<section class="paper receipt">
+  <span class="seal">{% include 'icon.html' with name='check' %}</span>
+  <h2>结项回执</h2>
+  {% for label,value in details %}<p>{% if not forloop.first %}{{ label }}　{% endif %}{{ value }}</p>{% endfor %}
+  <p>项目编号 {{ project.pk|stringformat:"04d" }}</p>
+  <button class="button secondary" data-print type="button" hidden>打印回执</button>
 </section>
 {% else %}
-<div class="project-layout">
-  <div class="project-column">
-    <section class="panel action-panel" aria-labelledby="actions-title">
-      <div class="section-heading">
-        <div>
-          <h2 id="actions-title">当前办理</h2>
-          {% if actions|length > 1 %}<p class="muted">选择一项操作，展开对应表单。</p>{% endif %}
-        </div>
-        {% if actions %}<span class="task-count">{{ actions|length }} 项可办理</span>{% endif %}
+{% if error %}<div class="notice error" role="alert" id="action-error" tabindex="-1">
+  {% include 'icon.html' with name='alert' %}<span>{% if error_shown %}本次未保存，请检查标出的问题。{% else %}{{ error }}{% endif %}</span>
+</div>{% endif %}
+<nav class="jump-links" aria-label="项目内容">
+  <a href="#work">当前办理{% if summary.action_count %} <span>{{ summary.action_count }}</span>{% endif %}</a>
+  {% if support_details %}<a href="#support">{% if summary.guest %}指导记录{% else %}需求与月报{% endif %}</a>{% endif %}
+  {% if details %}<a href="#archive">项目档案</a>{% endif %}
+  {% if attachments or role != 'mentor' %}<a href="#files">附件 <span>{{ attachments|length }}</span></a>{% endif %}
+  {% if events %}<a href="#history">办理记录</a>{% endif %}
+</nav>
+<div class="project-layout{% if not events and not attachments and not can_clock %} no-aside{% endif %}">
+  <div class="column">
+    <section class="paper work-panel" id="work" aria-labelledby="work-title">
+      <div class="row-head">
+        <h2 id="work-title">{% if summary.finished %}办理结果{% else %}当前办理{% endif %}</h2>
+        {% if summary.action_count %}<span class="badge pending">{{ summary.action_count }} 件待办</span>{% endif %}
       </div>
-      {% if actions %}
-      <div class="action-list">
-        {% for action in actions %}
-        <details class="action" name="project-actions"{% if action.form.errors or actions|length == 1 %} open{% endif %}>
-          <summary id="action-{{ forloop.counter }}">{{ action.title }}</summary>
-          <form class="form-stack action-form" action="{% url 'act' project.id %}" method="post" enctype="multipart/form-data" aria-labelledby="action-{{ forloop.counter }}"{% if action.form.is_multipart %} aria-describedby="upload-tip-{{ forloop.counter }}"{% endif %}>
-            {% csrf_token %}
-            <input type="hidden" name="action" value="{{ action.key }}">
-            {% for hidden in action.form.hidden_fields %}
-              {{ hidden }}
-              {% if hidden.errors %}<div class="notice notice-error" role="alert">{{ hidden.errors }}</div>{% endif %}
+      {% if not summary.action_count %}
+        <p class="waiting">{% include 'icon.html' with name='clock' %} {{ summary.waiting }}</p>
+      {% endif %}
+      {% if project.stage == 'draft' %}
+        <p class="muted">说明需要的支持，上传入孵 PPT 和团队材料。可分次保存，核对后再提交。</p>
+      {% endif %}
+      {% for group in groups %}
+      <div class="task{% if group.failed %} has-error{% endif %}" id="{{ group.anchor }}">
+        {% if group.title %}
+        <div class="task-heading">
+          {% if group.kind %}<span class="eyeline">{{ group.kind }}{% if group.edition %} · 材料第 {{ group.edition }} 版{% endif %}</span>{% endif %}
+          <h3>{{ group.title }}</h3>
+        </div>
+        {% endif %}
+        {% if group.context or group.report or group.preview or group.meeting or group.file or group.signing_files %}
+        <div class="evidence">
+          {% if group.meeting %}<p><b>会议时间</b> {{ group.meeting|date:"Y-m-d H:i" }}</p>{% endif %}
+          {% if group.location %}<p><b>地点或方式</b> {{ group.location }}</p>{% endif %}
+          {% if group.preview %}
+            <p>{{ group.preview.support|linebreaksbr }}</p>
+            <a href="{% url 'file' group.preview.ppt_id %}">{% include 'icon.html' with name='file' %} {{ group.preview.ppt.original_name }}</a>
+            <a href="{% url 'file' group.preview.team_id %}">{% include 'icon.html' with name='file' %} {{ group.preview.team.original_name }}</a>
+          {% endif %}
+          {% if group.context %}
+            {% if group.anchor == 'life_close' %}<b>项目导师的毕业依据</b>
+            {% elif group.anchor == 'life_submit_revision' %}<b>上轮评审意见</b>
+            {% elif group.anchor == 'life_correct_signing' %}<b>文慧老师的更正要求</b>
+            {% elif group.kind and role == 'mentor' %}<b>指导说明</b>
+            {% elif group.request %}<b>{{ group.request.get_category_display }} · {{ group.request.get_status_display }}{% if group.request.requires_approval %} · 正式审批事项{% endif %}</b>
+            {% else %}<b>申请与材料说明</b>{% endif %}
+            <p>{{ group.context|linebreaksbr }}</p>
+          {% endif %}
+          {% if group.unresolved %}<p class="attention">尚有 {{ group.unresolved }} 项需求或月报未结。请先办完，或填写处置意见。</p>{% endif %}
+          {% if group.signing_files %}
+            <b>本次签署材料</b>
+            {% for label,file in group.signing_files %}
+            <a href="{% url 'file' file.pk %}">{% include 'icon.html' with name='file' %} {{ label }} · {{ file.original_name }}</a>
             {% endfor %}
-            {% if action.form.non_field_errors %}
-            <div class="notice notice-error" role="alert">{{ action.form.non_field_errors }}</div>
+          {% endif %}
+          {% if group.note %}<p><b>{{ group.note_label }}</b></p><p>{{ group.note|linebreaksbr }}</p>{% endif %}
+          {% if group.assigned %}<p>受邀导师　{{ group.assigned.mentor.get_full_name|default:group.assigned.mentor.username }}{% if not group.assigned.mentor.is_active %}（账号已停用）{% endif %}</p>{% endif %}
+          {% if group.report %}
+            <b>{{ group.report.month|date:"Y 年 n 月" }}月报 · 第 {{ group.report.version }} 版</b>
+            {% if group.report.review_note %}<p>导师意见</p><p>{{ group.report.review_note|linebreaksbr }}</p>
+            {% else %}<p>项目进展</p><p>{{ group.report.progress|linebreaksbr }}</p><p>下月计划</p><p>{{ group.report.next_steps|linebreaksbr }}</p>{% endif %}
+          {% endif %}
+          {% if group.file %}<a href="{% url 'file' group.file.pk %}">{% include 'icon.html' with name='file' %} {{ group.file.original_name }}</a>{% endif %}
+        </div>
+        {% endif %}
+        {% for action in group.items %}
+        <details class="action" name="actions-{{ group.anchor }}"{% if action.expanded %} open{% endif %}>
+          <summary id="{{ action.uid }}">{{ action.short_title }}{% include 'icon.html' with name='down' %}</summary>
+          <form class="stack action-form" method="post" action="{% url 'act' project.pk %}"{% if action.form.is_multipart %} enctype="multipart/form-data"{% endif %} aria-labelledby="{{ action.uid }}"{% if action.confirm %} data-confirm="{{ action.confirm }}"{% endif %}>
+            {% csrf_token %}<input type="hidden" name="action" value="{{ action.key }}">
+            <input type="hidden" name="version" value="{{ project.version }}">
+            {% if action.key == 'life_save_draft' %}
+              {% if project.application.ppt_id or project.application.team_id %}<p class="help">不选择新文件时保留已保存的附件。没有支持需求可填写“无”。</p>
+              {% else %}<p class="help">草稿可暂不上传文件。正式提交时三项均需填写，没有支持需求可填写“无”。</p>{% endif %}
+            {% elif action.key == 'life_correct_signing' %}<p class="help">只需重新选择有更改的文件。未更改的材料会保留，至少更正一份。</p>
+            {% elif action.key == 'support_month_submit' and group.submitted_months %}
+              <p class="help">最近已交月份　{% for month in group.submitted_months %}{{ month|date:"Y-m" }}{% if not forloop.last %}、{% endif %}{% endfor %}</p>
+            {% elif action.key == 'life_submit' %}<p>提交后由小亚老师安排 Pitch，当前版本将保留在项目档案中。</p>
+            {% elif action.key == 'support_submit' %}<p>请核对已保存的需求内容，提交后由文慧老师办理。</p>
+            {% elif action.key == 'life_review_schedule' and group.meeting %}<p class="help">调整时间或地点后，学生和项目导师需要重新确认。</p>
+            {% elif action.no_mentors %}
+              <p class="attention">暂无可选的已激活导师。{% if can_manage %}<a href="{% url 'accounts' %}">开通导师账号</a>，请导师激活后再指定。{% endif %}</p>
             {% endif %}
-            {% for field in action.form.visible_fields %}
-            <div class="field django-field{% if field.errors %} invalid{% endif %}">{{ field.as_field_group }}</div>
-            {% endfor %}
-            {% if action.form.is_multipart %}<p class="muted upload-tip" id="upload-tip-{{ forloop.counter }}">支持常见文档、表格和图片，每个附件最多 12 MB。</p>{% endif %}
-            <div class="form-actions">
-              <button class="button primary" type="submit">{{ action.title }}</button>
-            </div>
+            {% if not action.no_mentors %}
+            {% include 'fields.html' with form=action.form %}
+            {% if action.form.is_multipart %}<p class="help">支持 PDF、Office 文档、文本、CSV、JPG 和 PNG，每个文件不超过 12 MB。</p>{% endif %}
+            <div class="buttons"><button class="button primary" type="submit">{{ action.button }}</button></div>
+            {% endif %}
           </form>
         </details>
         {% endfor %}
       </div>
-      {% else %}
-      <p class="muted">你在此阶段暂无可办理事项。</p>
-      {% endif %}
+      {% endfor %}
     </section>
-
-    {% if details %}
-    <section class="panel detail-panel" aria-labelledby="details-title">
-      <h2 id="details-title">{% if role == 'mentor' %}评审与指导资料{% else %}项目信息{% endif %}</h2>
-      <dl class="details">
-        {% for label, value in details %}
-        <div>
-          <dt>{{ label }}</dt>
-          <dd>{{ value|default_if_none:"未填写" }}</dd>
-        </div>
-        {% endfor %}
-      </dl>
+    {% if support_details %}
+    <section class="paper" id="support">
+      <h2>{% if summary.guest %}指导记录{% elif role == 'mentor' %}指导与月报{% else %}需求与月报{% endif %}</h2>
+      {% include "chapters.html" with chapters=support_details %}
     </section>
     {% endif %}
-
-    {% if attachments or role != 'mentor' %}
-    <section class="panel detail-panel" aria-labelledby="attachments-title">
-      <h2 id="attachments-title">项目附件</h2>
-      {% if attachments %}
-      <ul class="plain-list attachments">
-        {% for item in attachments %}
-        <li>
-          <div><strong>{{ item.label }}</strong><span>{{ item.original_name }}</span></div>
-          <a class="button secondary" href="{% url 'file' item.pk %}" aria-label="下载 {{ item.original_name }}">下载</a>
-        </li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <p class="muted">当前没有可下载的项目附件。</p>
-      {% endif %}
+    {% if details %}
+    <section class="paper" id="archive">
+      <h2>项目档案</h2>
+      {% include "chapters.html" with chapters=details %}
     </section>
     {% endif %}
   </div>
-
-  <aside class="project-column" aria-label="项目侧栏">
-    {% if events or role != 'mentor' %}
-    <section class="panel history-panel" aria-labelledby="history-title">
-      <h2 id="history-title">{% if role == 'mentor' %}导师办理记录{% else %}办理记录{% endif %}</h2>
-      {% if events %}
-      <ol class="timeline">
-        {% for event in events %}
-        <li>
-          <div class="event-meta">
-            <time datetime="{{ event.created_at|date:'c' }}">{{ event.created_at|date:"Y-m-d H:i" }}</time>
-            {% if event.actor %}<span>{{ event.actor.get_full_name|default:event.actor }}</span>{% endif %}
-          </div>
-          <p>{{ event.note }}</p>
-        </li>
-        {% endfor %}
-      </ol>
-      {% else %}
-      <p class="muted">暂无办理记录。完成操作后，这里会更新。</p>
-      {% endif %}
-    </section>
-    {% endif %}
-
+  <aside class="column" aria-label="项目资料与记录">
     {% if can_clock %}
-    <details class="panel clock-panel">
-      <summary>试用日期</summary>
-      <p class="muted">设置试用中的当前日期，用于验证按时间触发的规则。</p>
-      <form class="form-stack" action="{% url 'clock' project.id %}" method="post">
-        {% csrf_token %}
+    <details class="paper clock-panel">
+      <summary>{% include 'icon.html' with name='clock' %} 演示日期 {{ clock_date }} {% include 'icon.html' with name='down' %}</summary>
+      <form action="{% url 'clock' project.pk %}" method="post" class="stack">{% csrf_token %}
         <div class="field">
-          <label for="clock-date">模拟日期</label>
-          <input type="date" name="date" id="clock-date" value="{{ clock_date|date:'Y-m-d'|default:clock_date }}" required>
+          <label for="clock-date">推进本项目的模拟日期</label>
+          <input id="clock-date" type="date" name="date" value="{{ clock_date }}" min="{{ clock_date }}" required>
+          <p class="help">只影响当前演示项目。到期后会开启相应的会议安排，日期不能回退。</p>
         </div>
-        <button class="button secondary" type="submit">更新试用日期</button>
+        <button class="button secondary" type="submit">更新演示日期</button>
       </form>
     </details>
+    {% endif %}
+    {% if attachments or role != 'mentor' %}
+    <section class="paper files" id="files">
+      <div class="row-head"><h2>项目附件</h2><span class="count">{{ attachments|length }} 份</span></div>
+      {% for name,group in file_groups %}
+      <details class="file-group"{% if forloop.first or attachments|length < 7 %} open{% endif %}>
+        <summary>{{ name }} <span>{{ group|length }}</span>{% include 'icon.html' with name='down' %}</summary>
+        <ul class="plain">
+          {% for file in group %}
+          <li><a href="{% url 'file' file.pk %}" aria-label="下载 {{ file.label }} {{ file.original_name }}">
+            {% include 'icon.html' with name='file' %}
+            <span>{{ file.original_name }}<small>{{ file.label }} · {{ file.created_at|date:"m-d H:i" }}</small></span>
+            {% include 'icon.html' with name='download' %}
+          </a></li>
+          {% endfor %}
+        </ul>
+      </details>
+      {% empty %}<p class="muted">还没有可下载的附件。</p>{% endfor %}
+    </section>
+    {% endif %}
+    {% if events %}
+    <section class="paper" id="history">
+      <h2>办理记录</h2>
+      {% include "timeline.html" with entries=events|slice:":5" %}
+      {% if events|length > 5 %}
+        <details class="chapter older">
+          <summary>更早的记录（{{ events|length|add:"-5" }}）{% include 'icon.html' with name='down' %}</summary>
+          {% include "timeline.html" with entries=events|slice:"5:" %}
+        </details>
+      {% endif %}
+    </section>
     {% endif %}
   </aside>
 </div>

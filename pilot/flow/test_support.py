@@ -33,8 +33,11 @@ class SupportWorkflowTests(TestCase):
             user.groups.add(group)
             setattr(cls, username, user)
         cls.project = Project.objects.create(
-            student=cls.student, mentor=cls.mentor, title="试用项目",
-            stage="pre", contract_date=date(2026, 4, 10),
+            student=cls.student,
+            mentor=cls.mentor,
+            title="试用项目",
+            stage="pre",
+            contract_date=date(2026, 4, 10),
         )
 
     def setUp(self):
@@ -47,7 +50,9 @@ class SupportWorkflowTests(TestCase):
     def perform(self, user, action, data, attachment=None, *, project=None):
         files = {}
         if attachment:
-            files["attachment"] = SimpleUploadedFile(attachment, b"pilot attachment", content_type="text/plain")
+            files["attachment"] = SimpleUploadedFile(
+                attachment, b"pilot attachment", content_type="text/plain"
+            )
         support.perform(project or self.project, user, f"support_{action}", data, files)
 
     def draft(self, category="venue", attachment=None, **extra):
@@ -126,10 +131,17 @@ class SupportWorkflowTests(TestCase):
         self.perform(self.student, "submit", payload)
         with self.assertRaises(PermissionDenied):
             self.perform(self.wenhui, "implement", {**payload, "note": "无导师反馈"})
-        self.perform(self.wenhui, "assign", {
-            **payload, "mentor": self.temp_mentor.pk, "note": "请评估实验设计", "material_version": 1,
-            "share_attachment": "on",
-        })
+        self.perform(
+            self.wenhui,
+            "assign",
+            {
+                **payload,
+                "mentor": self.temp_mentor.pk,
+                "note": "请评估实验设计",
+                "material_version": 1,
+                "share_attachment": "on",
+            },
+        )
         assignment = request.guidance.get()
         self.assertIn(self.project, support.mentor_projects(self.mentor))
         self.assertIn(self.project, support.mentor_projects(self.temp_mentor))
@@ -202,16 +214,28 @@ class SupportWorkflowTests(TestCase):
 
         request, _ = self.draft(category="mentor")
         self.perform(self.student, "submit", {"request_id": request.pk})
-        self.perform(self.wenhui, "assign", {
-            "request_id": request.pk, "mentor": self.temp_mentor.pk, "material_version": 1,
-            "note": "请点评验证流程",
-        })
+        self.perform(
+            self.wenhui,
+            "assign",
+            {
+                "request_id": request.pk,
+                "mentor": self.temp_mentor.pk,
+                "material_version": 1,
+                "note": "请点评验证流程",
+            },
+        )
         mentor_request, _ = self.draft(category="mentor", subject="请项目导师指导")
         self.perform(self.student, "submit", {"request_id": mentor_request.pk})
-        self.perform(self.wenhui, "assign", {
-            "request_id": mentor_request.pk, "mentor": self.mentor.pk, "material_version": 1,
-            "note": "请看看访谈方案",
-        })
+        self.perform(
+            self.wenhui,
+            "assign",
+            {
+                "request_id": mentor_request.pk,
+                "mentor": self.mentor.pk,
+                "material_version": 1,
+                "note": "请看看访谈方案",
+            },
+        )
         other_project = Project.objects.create(
             student=self.other, mentor=self.other_mentor, title="另一项目", stage="angel"
         )
@@ -228,10 +252,15 @@ class SupportWorkflowTests(TestCase):
         self.assertFalse(self.all_visible_files(self.temp_mentor).exists())
         self.assertEqual(self.action_keys(self.mentor), {"support_month_review", "support_feedback"})
         self.assertEqual(self.action_keys(self.temp_mentor), {"support_feedback"})
-        self.perform(self.mentor, "feedback", {
-            "request_id": mentor_request.pk, "assignment_id": mentor_request.guidance.get().pk,
-            "note": "先访谈早期试用者",
-        })
+        self.perform(
+            self.mentor,
+            "feedback",
+            {
+                "request_id": mentor_request.pk,
+                "assignment_id": mentor_request.guidance.get().pk,
+                "note": "先访谈早期试用者",
+            },
+        )
         self.assertEqual(self.action_keys(self.mentor), {"support_month_review"})
         payload = {"report_id": angel.pk, "outcome": "approve", "note": "认可本月进展"}
         for user in (self.wenhui, self.temp_mentor, self.other_mentor):
@@ -239,7 +268,9 @@ class SupportWorkflowTests(TestCase):
                 with self.assertRaises(PermissionDenied):
                     self.perform(user, "month_review", payload)
         with self.assertRaises(PermissionDenied):
-            self.perform(self.mentor, "month_review", {**payload, "report_id": other_report.pk}, project=other_project)
+            self.perform(
+                self.mentor, "month_review", {**payload, "report_id": other_report.pk}, project=other_project
+            )
         with self.assertRaises(PermissionDenied):
             self.perform(self.mentor, "month_review", {**payload, "report_id": ordinary.pk})
         self.assertIn(MonthlyReport.Status.PENDING.label, str(support.details(self.project, self.wenhui)))

@@ -27,7 +27,8 @@ services:
       - |
         umask 077
         python manage.py migrate --noinput
-        python manage.py seed_trial
+        python manage.py setup_center
+        if [ "$${PILOT_DEMO}" = "1" ]; then python manage.py seed_trial; fi
         exec python tools/serve_trial.py --mode docker --port 8000
     environment:
       PILOT_SECRET: "${PILOT_SECRET:?Set a unique Django secret key}"
@@ -35,6 +36,10 @@ services:
       PILOT_RUNTIME: /var/lib/pilot/runtime
       PILOT_HTTPS: "1"
       PILOT_QUICK: "0"
+      PILOT_DEMO: "${PILOT_DEMO:-0}"
+      PILOT_CENTER_PEOPLE: "${PILOT_CENTER_PEOPLE:-}"
+      PILOT_XIAOYA_USERNAME: "${PILOT_XIAOYA_USERNAME:-center.xiaoya}"
+      PILOT_WENHUI_USERNAME: "${PILOT_WENHUI_USERNAME:-center.wenhui}"
       PGHOST: db
       PGPORT: "5432"
       PGDATABASE: "${PGDATABASE:-puchuang}"

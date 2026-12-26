@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}激活码已生成{% endblock %}
+{% block content %}
+<section class="paper narrow">
+  <a class="back" href="{% url 'accounts' %}">{% include 'icon.html' with name='back' %} 返回账号管理</a>
+  <h1>激活码已生成</h1>
+  <p>请将以下信息单独交给{{ code.user.get_full_name }}。离开此页后将无法再次查看该激活码。</p>
+  <div class="code-card" id="handoff">浦创汇账号　{{ code.user.username }}<br>一次性激活码　<code>{{ raw }}</code><br>有效期至 {{ code.expires_at|date:"Y-m-d H:i" }}<br>在浦创汇登录页选择「激活账号」，输入以上信息并设置个人密码。</div>
+  <div class="buttons">
+    <button type="button" hidden class="button secondary" data-copy="handoff">复制账号和激活码</button>
+    <a class="button primary" href="{% url 'accounts' %}">已保存，返回名单</a>
+  </div>
+  <p role="status" id="copy-status"></p>
+</section>
+{% endblock %}

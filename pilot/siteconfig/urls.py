@@ -1,3 +1,27 @@
 from django.urls import path
-from flow import views as v
-urlpatterns=[path('',v.home,name='home'),path('login/',v.signin,name='login'),path('quick/',v.quick,name='quick'),path('logout/',v.signout,name='logout'),path('new/',v.new,name='new'),path('project/<int:pk>/',v.project_view,name='project'),path('project/<int:pk>/act/',v.act,name='act'),path('project/<int:pk>/date/',v.clock,name='clock'),path('files/<int:pk>/',v.file_view,name='file'),path('kit/',v.kit,name='kit'),path('static/<str:name>',v.asset),path('health/',v.health)]
+from flow import accounts, views
+
+urlpatterns = [
+    path("", views.home, name="home"),
+    path("login/", views.signin, name="login"),
+    path("activate/", accounts.activate, name="activate"),
+    path("accounts/", accounts.manage, name="accounts"),
+    path("password/", accounts.password_change, name="password"),
+    path("demo/", views.demo, name="demo"),
+    path("quick/", views.quick, name="quick"),
+    path("logout/", views.signout, name="logout"),
+    path("new/", views.new, name="new"),
+    path("project/<int:pk>/", views.project_view, name="project"),
+    path("project/<int:pk>/act/", views.act, name="act"),
+    path("project/<int:pk>/date/", views.clock, name="clock"),
+    path("files/<int:pk>/", views.file_view, name="file"),
+    path("kit/", views.kit, name="kit"),
+    path("templates/", views.blank_templates, name="templates"),
+    path("static/<str:name>", views.asset, name="asset"),
+    path("health/", views.health, name="health"),
+]
+
+handler400 = "flow.views.bad_request"
+handler403 = "flow.views.forbidden"
+handler404 = "flow.views.not_found"
+handler500 = "flow.views.server_error"

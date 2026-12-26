@@ -22,13 +22,20 @@ class PitchRound(models.Model):
     student_note = models.TextField(blank=True)
     submitted_at = models.DateTimeField(auto_now_add=True)
     scheduled_at = models.DateTimeField(null=True)
+    location = models.CharField(max_length=240, blank=True)
     scheduled_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+",
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="+",
     )
     decision = models.CharField(max_length=10, choices=Decision.choices, blank=True)
     rationale = models.TextField(blank=True)
     recorded_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+",
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="+",
     )
     recorded_at = models.DateTimeField(null=True)
 
@@ -46,10 +53,39 @@ class Signing(models.Model):
     members = models.ForeignKey("flow.Attachment", on_delete=models.RESTRICT, related_name="+")
     submitted_at = models.DateTimeField(auto_now_add=True)
     registered_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+",
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="+",
     )
     registered_at = models.DateTimeField(null=True)
     check_note = models.TextField(blank=True)
+
+
+class SigningCorrection(models.Model):
+    """The exact set of documents Wen Hui reviewed before requesting a correction."""
+
+    project = models.ForeignKey("flow.Project", on_delete=models.CASCADE, related_name="signing_corrections")
+    number = models.PositiveIntegerField()
+    roadmap = models.ForeignKey("flow.Attachment", on_delete=models.RESTRICT, related_name="old_roadmaps")
+    budget = models.ForeignKey("flow.Attachment", on_delete=models.RESTRICT, related_name="old_budgets")
+    members = models.ForeignKey("flow.Attachment", on_delete=models.RESTRICT, related_name="old_members")
+    submitted_at = models.DateTimeField()
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    requested_at = models.DateTimeField(auto_now_add=True)
+    reason = models.TextField()
+    corrected_at = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ("number",)
+        constraints = [
+            models.UniqueConstraint(fields=("project", "number"), name="unique_signing_return"),
+            models.UniqueConstraint(
+                fields=("project",),
+                condition=models.Q(corrected_at=None),
+                name="unique_pending_signing_return",
+            ),
+        ]
 
 
 class Review(models.Model):
@@ -71,23 +107,37 @@ class Review(models.Model):
     due_on = models.DateField()
     activated_on = models.DateField(null=True)
     proposed_at = models.DateTimeField(null=True)
+    location = models.CharField(max_length=240, blank=True)
+    proposal_number = models.PositiveIntegerField(default=0)
     proposed_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+",
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="+",
     )
     student_confirmed_at = models.DateTimeField(null=True)
     director_confirmed_at = models.DateTimeField(null=True)
     director_confirmed_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+",
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="+",
     )
     organized_at = models.DateTimeField(null=True)
     organized_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+",
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="+",
     )
     decision = models.CharField(max_length=12, choices=Decision.choices, blank=True)
     rationale = models.TextField(blank=True)
     decided_at = models.DateTimeField(null=True)
     decided_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+",
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="+",
     )
 
     class Meta:
@@ -102,7 +152,10 @@ class CommitteeDecision(models.Model):
     approved = models.BooleanField()
     rationale = models.TextField()
     recorded_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+",
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="+",
     )
     recorded_at = models.DateTimeField(auto_now_add=True)
 
@@ -130,7 +183,10 @@ class Closure(models.Model):
     project = models.OneToOneField("flow.Project", on_delete=models.CASCADE, related_name="closure")
     review = models.ForeignKey(Review, on_delete=models.CASCADE, related_name="+")
     checked_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+",
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="+",
     )
     checked_at = models.DateTimeField(auto_now_add=True)
     check_note = models.TextField()

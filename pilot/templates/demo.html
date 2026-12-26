@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}本机演示{% endblock %}
+{% block content %}
+<section class="demo-page">
+  <a class="back" href="{% url 'login' %}">{% include 'icon.html' with name='back' %} 返回正式登录</a>
+  <h1>选择演示身份</h1>
+  <p>四个身份共用独立的演示项目。操作会保留，请使用虚构资料，退出后可切换身份。</p>
+  <div class="demo-seats">
+    {% for account in demo_accounts %}
+    <form action="{% url 'quick' %}" method="post">{% csrf_token %}
+      <button class="seat" type="submit" name="username" value="{{ account.username }}">
+        <span class="seat-symbol">{% include 'icon.html' with name=account.key %}</span>
+        <span><strong>{{ account.label }}</strong>
+        {% if account.key == 'student' %}<span>学生负责人</span><small>填写入孵申请，提交需求和月报</small>
+        {% elif account.key == 'xiaoya' %}<span>中心老师</span><small>受理申请，安排 Pitch 和复评</small>
+        {% elif account.key == 'wenhui' %}<span>中心老师</span><small>登记合同，协调资源，核对结项</small>
+        {% else %}<span>项目导师</span><small>提交反馈，主持评审，审批月报</small>{% endif %}</span>
+        {% include 'icon.html' with name='arrow' %}
+      </button>
+    </form>
+    {% empty %}
+      <p>本机还未准备演示账号，请联系管理员。</p>
+    {% endfor %}
+  </div>
+  <p class="muted">建议从林同学的「青芽」开始，查看已提交的需求，再切换到陈导师和文慧老师办理。</p>
+  <p class="muted" id="center-people-title">其他中心人员　{% for person in center_people %}{{ person }}{% if not forloop.last %}、{% endif %}{% empty %}暂无登记{% endfor %}</p>
+</section>
+{% endblock %}

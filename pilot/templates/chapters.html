@@ -1,0 +1,10 @@
+{% for section in chapters %}
+<details class="chapter" id="{{ section.anchor }}"{% if section.expanded %} open{% endif %}>
+  <summary>
+    <span>{{ section.title }}</span>
+    {% if section.state %}<span class="state">{{ section.state }}</span>{% endif %}
+    {% include 'icon.html' with name='down' %}
+  </summary>
+  {% include "records.html" with rows=section.rows %}
+</details>
+{% endfor %}

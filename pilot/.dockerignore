@@ -11,7 +11,9 @@
 !static/**
 !resources/
 !resources/trial-kit.zip
+!resources/application-kit.zip
 !tools/
 !tools/serve_trial.py
+!tools/snapshot.py
 **/__pycache__/
 **/*.py[cod]
