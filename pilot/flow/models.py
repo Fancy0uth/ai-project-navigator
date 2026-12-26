@@ -1,5 +1,6 @@
 """Public model exports and Django model discovery."""
 
+from .agent_models import AssistantEvent, MentorQuestion
 from .core import AccessCode, AccountSuspension, Attachment, DemoAccount, Event, Project
 from .life_models import (
     Application,
@@ -20,6 +21,8 @@ from .support_models import (
 )
 
 __all__ = [
+    "AssistantEvent",
+    "MentorQuestion",
     "AccessCode",
     "AccountSuspension",
     "Attachment",

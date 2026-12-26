@@ -18,6 +18,9 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--fresh-set", action="store_true")
+        parser.add_argument(
+            "--assistants", action="store_true", help="仅添加三个教师助手场景，不修改现有项目。"
+        )
 
     @transaction.atomic
     def handle(self, *args, **opts):
@@ -45,7 +48,11 @@ class Command(BaseCommand):
                 transaction.on_commit(lambda c=card, s=content: c.write_text(s, encoding="utf-8-sig"))
             users[key] = u
         tag = "试用样例"
-        if Project.objects.filter(
+        if opts["assistants"]:
+            if Project.objects.filter(student=users["student"], event__note="建立教师助手演示案例").exists():
+                self.stdout.write("Existing assistant examples retained.")
+                return
+        elif Project.objects.filter(
             student__demo_account__isnull=False, event__note="建立虚构项目档案"
         ).exists():
             if not opts["fresh_set"]:
@@ -148,6 +155,103 @@ class Command(BaseCommand):
                 q = p.support_requests.last()
                 action(p, "student", "support_submit", {"request_id": q.pk})
                 return q
+
+            if opts["assistants"]:
+                venue = signed("青苗实验室｜场地补件")
+                need = req(venue, "venue", "教室与投影", "周五下午做原型验证，希望借一间教室。")
+                action(
+                    venue,
+                    "wenhui",
+                    "support_return",
+                    {"request_id": need.pk, "note": "请确认具体日期、起止时段、人数和投影设备需求。"},
+                )
+                action(
+                    venue,
+                    "student",
+                    "support_supplement",
+                    {
+                        "request_id": need.pk,
+                        "note": "4 月 17 日 14:00 至 16:00，共 20 人，自带笔记本，投影还在确认。",
+                    },
+                )
+                pitch = signed("回环计划｜第二轮复评", "pitch")
+                action(
+                    pitch,
+                    "xiaoya",
+                    "life_pitch_decide",
+                    {
+                        "decision": "revise",
+                        "rationale": "请说明访谈样本构成、实际付费记录和清洗成本的估算依据。",
+                    },
+                )
+                action(
+                    pitch,
+                    "student",
+                    "life_submit_revision",
+                    {"note": "访谈了 15 名学生和 5 位食堂员工。12 人愿意试用循环杯，尚未开展收费测试。"},
+                    {
+                        "material": SimpleUploadedFile(
+                            "成本说明.txt", "配送每次报价 1 元，清洗费用暂估 0.80 元。".encode()
+                        )
+                    },
+                )
+                team = signed("邻里问答｜跨月指导")
+                review(team, "incubate")
+                action(
+                    team,
+                    "wenhui",
+                    "life_committee_decide",
+                    {
+                        "decision": "approve",
+                        "rationale": "演示委员会同意准入。",
+                        "six_on": "2027-01-10",
+                        "twelve_on": "2027-07-10",
+                    },
+                )
+                action(
+                    team,
+                    "student",
+                    "support_month_submit",
+                    {
+                        "month": "2026-07",
+                        "progress": "8 名访谈对象中有 5 人没找到报名入口。入口改到首页。",
+                        "next_steps": "邀请 6 位新用户无提示独立报名，记录卡住的步骤。",
+                    },
+                )
+                previous = team.monthly_reports.get()
+                action(
+                    team,
+                    "mentor",
+                    "support_month_review",
+                    {
+                        "report_id": previous.pk,
+                        "outcome": "approve",
+                        "note": "请记录独立完成的人数和受阻的步骤。",
+                    },
+                )
+                from flow.agent_models import MentorQuestion
+
+                MentorQuestion.objects.create(
+                    owner=users["mentor"],
+                    report=previous,
+                    question="6 位新用户中有几位能独立报名？其他人卡在哪一步？",
+                )
+                team.sim_date = date(2026, 8, 20)
+                team.save(update_fields=["sim_date"])
+                action(
+                    team,
+                    "student",
+                    "support_month_submit",
+                    {
+                        "month": "2026-08",
+                        "progress": "6 人报名成功。4 人独立完成，2 人在社区选择页得到提示后完成。",
+                        "next_steps": "尝试增加社区搜索功能。",
+                    },
+                )
+                for project in (venue, pitch, team):
+                    log(project, project.student, "建立教师助手演示案例")
+                self.stdout.write("Three fictional teacher assistant cases added to the demo accounts.")
+                return
 
             p = signed("循环杯｜小亚待受理", "submitted")
             signed("织光集｜Pitch 待评审", "pitch")

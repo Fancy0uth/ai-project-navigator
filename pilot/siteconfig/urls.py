@@ -1,5 +1,5 @@
 from django.urls import path
-from flow import accounts, views
+from flow import accounts, assistant, views
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -13,6 +13,7 @@ urlpatterns = [
     path("new/", views.new, name="new"),
     path("project/<int:pk>/", views.project_view, name="project"),
     path("project/<int:pk>/act/", views.act, name="act"),
+    path("project/<int:pk>/assistant/", assistant.assistant, name="assistant"),
     path("project/<int:pk>/date/", views.clock, name="clock"),
     path("files/<int:pk>/", views.file_view, name="file"),
     path("kit/", views.kit, name="kit"),

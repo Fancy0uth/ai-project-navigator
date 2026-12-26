@@ -102,9 +102,10 @@
   <ul class="plain">
     {% for item in projects %}
     <li>
-      <a class="grid-line roster-row" href="{% url 'project' item.id %}">
+      <a class="grid-line roster-row" href="{% url 'project' item.id %}{% if item.followup_anchor %}#{{ item.followup_anchor }}{% endif %}">
         <span class="project-name"><strong>{{ item.title }}</strong>
           {% if item.action_count %}<small class="task-count">{{ item.action_count }} 件待办</small>{% endif %}
+          {% if item.followup %}<small class="task-count">{{ item.followup }}</small>{% endif %}
         </span>
         <span class="stage"><span class="badge{% if item.finished %} quiet{% elif item.stage == 'revision' or item.stage == 'graduating' %} pending{% endif %}">{{ item.stage_label }}</span></span>
         <span class="contact">

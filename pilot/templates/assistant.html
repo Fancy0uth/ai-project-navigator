@@ -1,0 +1,74 @@
+{% with assistant=group.assistant %}
+<form class="assistant" method="post" action="{% url 'assistant' project.pk %}" autocomplete="off"
+      data-assistant data-kind="{{ assistant.kind }}" data-id="{{ assistant.id }}" data-version="{{ project.version }}"
+      aria-label="{{ assistant.title }}" hidden>
+  {% csrf_token %}
+  <div class="as-head">
+    <span class="as-emblem">{% include "icon.html" with name="compass" %}</span>
+    <div class="as-intro"><strong>{{ assistant.title }}</strong><p>{{ assistant.hint }}</p></div>
+    <button type="button" class="button secondary" data-op="inspect" aria-expanded="false">
+      <span data-toggle-text>开始核对</span>{% include "icon.html" with name="down" %}
+    </button>
+  </div>
+  <div data-panel hidden>
+    <p class="as-status" data-status role="status"></p>
+    <div class="as-body" data-body hidden>
+      <div class="as-bar as-tools">
+        <span class="as-engine" data-engine></span>
+        <button type="button" class="as-text" data-jump-draft>跳到草稿</button>
+        <button type="button" class="as-text" data-jump-form hidden>前往办理</button>
+        <button type="button" class="button secondary" data-split aria-pressed="false">
+          <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <rect x="1.75" y="3" width="16.5" height="14" rx="2"/><path d="M10.75 3v14"/>
+          </svg><span>并排核对</span>
+        </button>
+        <button class="button secondary" data-op="generate" type="button">用模型分析</button>
+        <button class="button secondary" data-cancel type="button" hidden>停止等待</button>
+      </div>
+      <p class="as-message" data-message></p>
+      <div class="as-workspace">
+        <div class="as-reference">
+          <h4 data-title></h4>
+          <p class="as-summary" data-summary></p>
+          {% if assistant.kind == 'month' %}
+          <div class="as-prior" data-prior hidden>
+            <strong>上月关注的问题</strong>
+            <ul class="plain"></ul>
+          </div>
+          {% endif %}
+          <div data-checks class="as-checks" role="group" aria-label="逐项核对"></div>
+          <div class="as-evidence" data-evidence>
+            <label><span>查看原文</span><select data-source></select></label>
+            <blockquote data-quote aria-live="polite" tabindex="0"></blockquote>
+          </div>
+        </div>
+        <div class="as-writing">
+          <div class="as-editor" data-editor hidden>
+            <div class="as-bar"><strong data-heading></strong>
+              <button type="button" class="as-text" data-revert>还原建议</button>
+            </div>
+            <div class="as-modes" data-modes role="group" aria-label="选择草稿用途"></div>
+            <label><span class="sr" data-draft-label></span><textarea data-draft rows="4" maxlength="3000"></textarea></label>
+            <p class="as-note" data-note></p>
+            <div class="as-bar">
+              <button type="button" class="button primary" data-op="apply" hidden></button>
+              <button type="button" class="button secondary" data-op="copy" hidden>复制笔记</button>
+              <span role="status" class="as-feedback" data-feedback></span>
+            </div>
+          </div>
+          {% if assistant.kind == 'month' %}
+          <div class="as-watch" data-watch>
+            <strong>跨月跟进</strong>
+            <p class="as-note">仅自己可见。关注或结束跟进不会改变审批结果。</p>
+            <ul class="plain" data-watches></ul>
+            <label>下次想核实的问题<textarea data-question rows="2" maxlength="300" placeholder="记录下月需要回看的证据或结果"></textarea></label>
+            <button type="button" class="button secondary" data-op="watch">关注下月进展</button>
+            <p class="as-feedback" data-watch-feedback role="status"></p>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</form>
+{% endwith %}

@@ -87,6 +87,8 @@ try {
     if ($Demo) {
         & $py $manage seed_trial
         if ($LASTEXITCODE) { throw 'Demo initialization failed' }
+        & $py $manage seed_trial --assistants
+        if ($LASTEXITCODE) { throw 'Assistant examples failed' }
     }
     Start-PortalWeb 'local' '127.0.0.1' $LocalPort
     if ($LanIP) { Start-PortalWeb 'lan' $LanIP $LanPort }

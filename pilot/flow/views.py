@@ -17,7 +17,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from . import dashboard, life, support
+from . import assistant, dashboard, life, support
 from .accounts import failed_attempt, rate_key, role_context
 from .core import (
     ACCOUNTS,
@@ -148,6 +148,7 @@ def home_page(request, form=None):
     user = request.user
     data = dashboard.board(user, request.GET)
     page = Paginator(data.pop("items"), 15).get_page(request.GET.get("page"))
+    assistant.annotate_followups(user, page.object_list)
     return render(
         request,
         "home.html",
@@ -243,6 +244,7 @@ def project_page(request, pk, *, error=None, status=200):
         failed=request if error else None,
         error=error,
     )
+    has_assistant = assistant.decorate(p, user, grouped, support_details)
     return render(
         request,
         "project.html",
@@ -250,6 +252,7 @@ def project_page(request, pk, *, error=None, status=200):
             "project": p,
             "actions": options,
             "groups": grouped,
+            "has_assistant": has_assistant,
             "summary": summary,
             "details": details,
             "support_details": support_details,
@@ -309,6 +312,7 @@ def act(request, pk):
                 return project_page(
                     request, pk, error="项目有新的办理记录，本次未保存。请核对最新内容后再提交。", status=409
                 )
+            assistant.validate_submission(project, user, request.POST)
             if key == "transfer_project_mentor":
                 if not dashboard.may_transfer(project, user):
                     raise PermissionDenied
@@ -423,6 +427,8 @@ def asset(request, name):
     types = {
         "app.css": "text/css; charset=utf-8",
         "app.js": "application/javascript",
+        "assistant.js": "application/javascript",
+        "assistant.css": "text/css; charset=utf-8",
         "campus.webp": "image/webp",
         "icons.svg": "image/svg+xml",
         "mark.svg": "image/svg+xml",

@@ -167,6 +167,8 @@ def group_tasks(project, user, items, summary, files, *, loaded_requests=None, f
                 ):
                     field.choices = [("", "请选择决定"), *field.choices]
         if failed is not None and matches(item, failed.POST):
+            if failed.POST.get("assistant_token"):
+                item["assistant_token"] = failed.POST["assistant_token"][:2048]
             # Bind the current form definition, preserving text but refreshing server-issued IDs.
             values = failed.POST.copy()
             for hidden in form.hidden_fields():

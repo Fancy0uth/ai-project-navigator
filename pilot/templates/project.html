@@ -108,11 +108,13 @@
           {% if group.file %}<a href="{% url 'file' group.file.pk %}">{% include 'icon.html' with name='file' %} {{ group.file.original_name }}</a>{% endif %}
         </div>
         {% endif %}
+        {% if group.assistant %}{% include "assistant.html" %}{% endif %}
         {% for action in group.items %}
         <details class="action" name="actions-{{ group.anchor }}"{% if action.expanded %} open{% endif %}>
           <summary id="{{ action.uid }}">{{ action.short_title }}{% include 'icon.html' with name='down' %}</summary>
           <form class="stack action-form" method="post" action="{% url 'act' project.pk %}"{% if action.form.is_multipart %} enctype="multipart/form-data"{% endif %} aria-labelledby="{{ action.uid }}"{% if action.confirm %} data-confirm="{{ action.confirm }}"{% endif %}>
             {% csrf_token %}<input type="hidden" name="action" value="{{ action.key }}">
+            {% if action.assistant_token and has_assistant %}<input type="hidden" name="assistant_token" value="{{ action.assistant_token }}">{% endif %}
             <input type="hidden" name="version" value="{{ project.version }}">
             {% if action.key == 'life_save_draft' %}
               {% if project.application.ppt_id or project.application.team_id %}<p class="help">不选择新文件时保留已保存的附件。没有支持需求可填写“无”。</p>

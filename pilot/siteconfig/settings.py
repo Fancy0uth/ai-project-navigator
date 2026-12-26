@@ -85,6 +85,14 @@ if (
     raise RuntimeError("Configure two distinct center accounts")
 PILOT_DEMO = val("PILOT_DEMO", "0") == "1"
 PILOT_QUICK = val("PILOT_QUICK", "0") == "1"
+
+# No model call is made on page load. The client accepts loopback HTTP only.
+PILOT_ASSISTANTS = val("PILOT_ASSISTANTS", "1") == "1"
+PILOT_AI_SCOPE = val("PILOT_AI_SCOPE", "demo")
+PILOT_AI_URL = val("PILOT_AI_URL", "")
+PILOT_AI_MODEL = val("PILOT_AI_MODEL", "")
+PILOT_AI_KEY = val("PILOT_AI_KEY", "")
+PILOT_AI_TIMEOUT = max(2, min(90, int(val("PILOT_AI_TIMEOUT", "75"))))
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 10}},

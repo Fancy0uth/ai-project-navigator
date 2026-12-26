@@ -6,5 +6,6 @@
     {% include 'icon.html' with name='down' %}
   </summary>
   {% include "records.html" with rows=section.rows %}
+  {% if section.assistant %}{% include "assistant.html" with group=section %}{% endif %}
 </details>
 {% endfor %}
