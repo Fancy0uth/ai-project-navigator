@@ -335,12 +335,15 @@ def _passages(scope, stage):
 
 # Keep broad questions such as “要交什么” useful without letting a common verb
 # match an unrelated request about e.g. a travel or reimbursement policy.
-_INTENTS = (
-    re.compile("上传|提交|材料|附件|文件|清单|要交|补交|补件|资料"),
+_FILE_DETAILS = (
     re.compile(r"格式|扩展名|后缀|文件类型|pdf|docx?|pptx?|xlsx|jpg|jpeg|png|表格"),
-    re.compile(r"大小|体积|多大|容量|mb|兆|上限"),
-    re.compile("截止|什么时候|几号|日期|期限|时间|最晚"),
+    re.compile(r"大小|体积|多大|容量|(?<![a-z])mb(?![a-z])|兆"),
     re.compile("模板|样表|范本|样例"),
+)
+_INTENTS = (
+    *_FILE_DETAILS,
+    re.compile("上传|提交|材料|附件|文件|清单|要交|补交|补件|资料"),
+    re.compile("截止|什么时候|几号|日期|期限|时间|最晚|上限"),
 )
 _FILLER = re.compile(
     "请问|您好|你好|同学|老师|请教|告诉|帮忙|我们|我的|现在|当前|这一步|这个|阶段|本轮|学生|团队|项目|"
@@ -353,12 +356,21 @@ _FILLER = re.compile(
 _REIMBURSE = "报销|报账|报帐|报支|核销"
 _GRANT = "补贴|补助|津贴|资助"
 _CREDIT = "学分|课程积分"
-_MONEY = rf"(?:{_GRANT}|{_REIMBURSE}|奖励|奖金|收费|拨款|经费|退款|赔偿)"
+_DEPOSIT = "押金|保证金|担保金"
+_MONEY = rf"(?:{_GRANT}|{_REIMBURSE}|{_DEPOSIT}|奖励|奖金|收费|拨款|经费|退款|赔偿)"
 _POLICY_TOPICS = tuple(
     re.compile(group)
     for group in (
         _REIMBURSE,
         _GRANT,
+        _DEPOSIT,
+        "休学|停学",
+        "退学|退校",
+        "在籍|学籍",
+        "外校|非本校|校外学生",
+        "毕业生|已毕业",
+        "留学生|国际学生",
+        "逾期|过期|超期",
         "经费|拨款|项目资金|资金支持",
         _CREDIT,
         "收费|费用|付费|缴费|差旅费|住宿费|交通费|餐费",
@@ -444,6 +456,7 @@ def retrieve(user, stage, question, limit=4):
     if not scope or not question or limit <= 0:
         return []
     terms, intents = _query(question)
+    details = [intent for intent in intents if intent in _FILE_DETAILS]
     normalized = _normalize(question)
     topics = [pattern for pattern in _POLICY_TOPICS if pattern.search(normalized)]
     facts = [evidence for wanted, evidence in _POLICY_FACTS if wanted.search(normalized)]
@@ -454,6 +467,10 @@ def retrieve(user, stage, question, limit=4):
         for source, key, title, location, text in _passages(scope, stage):
             heading, body = _normalize(title), _normalize(text)
             passage = heading + " " + body
+            # "附件格式" should not match a passage just because it mentions
+            # an attachment. Require evidence of a requested format, size or template.
+            if details and not any(pattern.search(passage) for pattern in details):
+                continue
             if any(not topic.search(passage) for topic in topics):
                 continue
             if any(not evidence.search(body) for evidence in facts):

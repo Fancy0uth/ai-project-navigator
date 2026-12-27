@@ -50,9 +50,7 @@ def submit(user, project, question, nonce):
         latest = visible_projects(student).select_for_update(of=("self",)).filter(pk=project.pk).first()
         if latest is None or latest.stage == "closed":
             raise PermissionDenied
-        if recipient(latest) != recipient(project) or (project.stage == "draft") != (
-            latest.stage == "draft"
-        ):
+        if latest.stage != project.stage or latest.version != project.version:
             raise ValidationError("项目进度已变化，请重新确认转交对象。")
         # A draft remains private even if it is submitted after this question.
         project = None if latest.stage == "draft" else latest

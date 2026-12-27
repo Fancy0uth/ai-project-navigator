@@ -3,6 +3,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.template.loader import render_to_string
 from django.test import Client, RequestFactory, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from .chat_context import context
 from .core import DemoAccount, Project
@@ -71,6 +72,14 @@ class InquiryTests(TestCase):
             with self.assertRaises(PermissionDenied):
                 submit(self.demo_student, None, "禁用", "f" * 32)
 
+    def test_inquiry_rejects_changed_project_even_when_teacher_is_unchanged(self):
+        self.p.stage = "pre"
+        self.p.save()
+        Project.objects.filter(pk=self.p.pk).update(version=self.p.version + 1)
+        with self.assertRaises(ValidationError):
+            submit(self.student, self.p, "提交时项目已更新", "a" * 32)
+        self.assertFalse(Inquiry.objects.exists())
+
     def test_only_assigned_seat_can_reply_first_answer_wins(self):
         self.p.stage = "passed"
         self.p.save()
@@ -116,6 +125,20 @@ class InquiryTests(TestCase):
         student = self.client.get(reverse("home"))
         self.assertContains(student, reply)
         self.assertNotContains(student, "发送答复")
+
+    def test_older_question_answered_last_heads_both_boards(self):
+        items = [submit(self.student, None, f"问题 {i}", f"{i:032x}") for i in range(10)]
+        Inquiry.objects.exclude(pk=items[0].pk).update(
+            answer="先回复", answered_by=self.xiaoya, answered_at=timezone.now()
+        )
+        self.client.force_login(self.xiaoya)
+        self.client.post(reverse("reply_inquiry", args=[items[0].pk]), {"answer": "最新回复"})
+        expected = [items[0].pk, *(row.pk for row in reversed(items[1:]))]
+        for user in (self.student, self.xiaoya):
+            page_one = board(user)["inquiry_answered"]
+            page_two = board(user, {"replied": "2"})["inquiry_answered"]
+            self.assertEqual(page_one[0]["answer"], "最新回复")
+            self.assertEqual([row["id"] for row in (*page_one, *page_two)], expected)
 
     def test_paginated_html_escapes_student_input(self):
         for i in range(10):

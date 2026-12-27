@@ -195,6 +195,10 @@ def _ask(args, obj, question):
         if private_brief:
             warning = "指导说明和单次反馈只提供通用草稿，请确认内容与共享范围。"
         if online and not private_brief and (refs or not student):
+            # Routing may have waited for a separate API call. Recheck access,
+            # versions and cancellation before sending any evidence or history.
+            ctx = _matter(*args)
+            _check(_thread(ctx), _cursor(obj))
             messages = agents.messages(
                 intent,
                 refs,

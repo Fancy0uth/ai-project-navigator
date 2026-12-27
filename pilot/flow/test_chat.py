@@ -166,6 +166,49 @@ class ChatEndpointTests(TestCase):
         self.assertEqual(self.events(pending)[-1]["event"], "error")
         self.assertEqual(self.state()["turns"], [first["turn"]])
 
+    @patch.object(chat_provider, "enabled", return_value=True)
+    def test_stop_during_classification_skips_generation(self, _enabled):
+        cursor = self.state()["cursor"]
+
+        def cancel(*args, **kwargs):
+            self.post("cancel", cursor=cursor)
+            return "support"
+
+        self.complete.side_effect = cancel
+        self.stream.side_effect = [iter(["已经停止，不应发送。"])]
+        events = self.events(self.post("ask", cursor=cursor, question="帮我看看"))
+        self.complete.assert_called_once()
+        self.stream.assert_not_called()
+        self.assertEqual(events[-1]["event"], "error")
+        self.assertFalse(self.state()["turns"])
+
+    @patch.object(chat_provider, "enabled", return_value=True)
+    def test_withdrawal_during_classification_stops_before_sending_material(self, _enabled):
+        req = self.request
+        req.category = "mentor"
+        req.status = SupportRequest.Status.MENTOR
+        req.save()
+        assignment = req.guidance.create(
+            mentor=self.guest, material=req.materials.get(), brief="仅限本次指导"
+        )
+        self.client.force_login(self.guest)
+        target = dict(self.target, kind="task", target=f"request-{req.pk}")
+
+        def withdraw(*args, **kwargs):
+            assignment.withdrawn_at = timezone.now()
+            assignment.save()
+            return "guidance"
+
+        self.complete.side_effect = withdraw
+        self.stream.side_effect = [iter(["指导材料已撤回。"])]
+        pending = self.post(
+            "ask", target=target, cursor=self.state(target=target)["cursor"], question="给点建议"
+        )
+        self.assertEqual(self.events(pending)[-1]["event"], "error")
+        self.complete.assert_called_once()
+        self.stream.assert_not_called()
+        self.assertFalse(Conversation.objects.exists())
+
     def test_student_own_return_reason_and_different_procedure(self):
         req = self.request
         req.status = SupportRequest.Status.SUPPLEMENT

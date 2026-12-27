@@ -133,6 +133,37 @@ class ChatProviderTests(TestCase):
             self.assertTrue(provider.enabled(self.demo))
             body = provider._body(provider._endpoint(), _MESSAGES, 128, True)
             self.assertEqual(json.loads(body)["thinking"], {"type": "disabled"})
+            self.assertEqual(json.loads(body)["max_tokens"], 128)
+
+    @override_settings(PILOT_CHAT_BASE_URL="https://api.openai.com/v1", PILOT_CHAT_MODEL="o3-mini")
+    def test_openai_completion_limits_work_for_stream_and_json(self):
+        for streaming in (False, True):
+            body = provider._body(provider._endpoint(), _MESSAGES, 850, streaming, not streaming)
+            payload = json.loads(body)
+            self.assertNotIn("max_tokens", payload)
+            self.assertEqual(payload["max_completion_tokens"], 850 + 1024)
+            self.assertNotIn("thinking", payload)
+            self.assertEqual(payload["stream"], streaming)
+            if not streaming:
+                self.assertEqual(payload["response_format"], {"type": "json_object"})
+
+    @override_settings(PILOT_CHAT_BASE_URL="https://api.openai.com/")
+    def test_openai_classification_reserves_reasoning_budget_with_a_cap(self):
+        url = provider._endpoint()
+        self.assertEqual(url.path, "/v1")
+        for model, limit, expected in (
+            ("o3-mini", 32, 1056),
+            ("gpt-5", 32, 1056),
+            ("gpt-5.1", 4000, 4096),
+            ("gpt-4o-mini", 32, 32),
+        ):
+            with self.subTest(model=model), self.settings(PILOT_CHAT_MODEL=model):
+                payload = json.loads(provider._body(url, _MESSAGES, limit, False))
+                self.assertEqual(payload["max_completion_tokens"], expected)
+        with self.settings(PILOT_CHAT_BASE_URL=self.url, PILOT_CHAT_MODEL="o3-mini"):
+            payload = json.loads(provider._body(provider._endpoint(), _MESSAGES, 32, False))
+            self.assertEqual(payload["max_tokens"], 32)
+            self.assertNotIn("max_completion_tokens", payload)
 
     def test_classify_uses_only_text_and_never_passes_reasoning_or_follows_proxies(self):
         with patch.dict(os.environ, {"HTTP_PROXY": "http://127.0.0.1:1", "NO_PROXY": ""}):

@@ -2,6 +2,7 @@
 
 import json
 import re
+import unicodedata
 
 from . import chat_context, chat_provider, knowledge
 from .core import role
@@ -267,7 +268,21 @@ def student_evidence(user, stage, data, question, history):
                 break
     selected = [guides[r] for r in refs if r in guides]
     # Keep institutional quotes separate from students' own submissions.
-    return excerpt(records + kb + selected), bool(policy)
+    # Search-only replies show the first two passages. A generic document
+    # must not push the current task's missing materials out of that answer.
+    if records:
+        return excerpt(records + selected + kb), bool(policy)
+    return excerpt(kb[:1] + selected + kb[1:]), bool(policy)
+
+
+_QUANTITY = re.compile(
+    r"(\d+(?:\.\d+)?)\s*(?:个)?(工作日|自然日|天|小时|分钟|月|周|年|"
+    r"万元|元|学分|%|[kmgt]i?b|兆|份|次|人)"
+)
+
+
+def _quantities(value):
+    return set(_QUANTITY.findall(unicodedata.normalize("NFKC", value).lower()))
 
 
 def verified_answer(raw, sources):
@@ -297,6 +312,8 @@ def verified_answer(raw, sources):
         evidence = "\n".join(s["text"] for s in citations)
         numbers = re.compile(r"\d+(?:\.\d+)?")
         if not set(numbers.findall(answer)).issubset(numbers.findall(evidence)):
+            return None
+        if not _quantities(answer).issubset(_quantities(evidence)):
             return None
         return answer, citations
     except (ValueError, KeyError, TypeError, AttributeError):

@@ -67,6 +67,8 @@ if ($LASTEXITCODE) { throw 'PostgreSQL package extraction failed' }
 
 默认地址和模型名依据 [DeepSeek 官方首次调用示例](https://api-docs.deepseek.com/zh-cn/)。客户端按 [Chat Completions 协议](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/) 请求，官方主站关闭思考模式。兼容服务需支持普通 JSON 响应、以 `[DONE]` 结束的 SSE 及结构化任务所需的 JSON 对象模式。程序只提取正文，不执行返回的工具调用。客户端直连服务，不使用系统代理或跟随重定向。需要出口代理的环境应由管理员配置可信 HTTPS 网关。仅开发测试可显式设置 `PILOT_CHAT_ALLOW_LOOPBACK_HTTP=1`，只允许数字回环地址与明确端口，部署时保持关闭。
 
+如直接使用 [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)，将 `PILOT_CHAT_BASE_URL` 设为 `https://api.openai.com/v1`，并指定所用模型和对应密钥。仅填官方根地址时程序会补上 `/v1`。官方接口使用 `max_completion_tokens`，o 系列和 GPT-5 系列每次额外预留 1024 个推理 token，总上限仍为 4096。其他网关沿用 `max_tokens`，所需路径前缀需写入基地址。
+
 ### Windows 持久配置
 
 先完成工作站初始化，再用日后启动网页的同一 Windows 账号设置。以下步骤不修改系统或个人的长期环境变量。

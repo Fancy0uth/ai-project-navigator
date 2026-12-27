@@ -30,6 +30,9 @@
   const reset = find("[data-clear]");
   const bottom = find(".chat-bottom");
   const status = find("[data-chat-status]");
+  const routingHint = student ? "按阶段查资料" : "自动识别需求";
+  // Keep edited handoffs in this page only. Each turn has its own server-issued ID.
+  const handoffs = new Map();
   const slots = [];
   const openers = [...document.querySelectorAll("[data-discuss]")];
   let current, inflight, previous, collapsed = mobile.matches || !project;
@@ -143,7 +146,8 @@
     const card=text("div","","handoff");
     const field=text("textarea","");
     field.setAttribute("aria-label","转给老师的问题");
-    field.value=turn.question;
+    field.value=handoffs.get(turn.id) ?? turn.question;
+    field.addEventListener("input",()=>handoffs.set(turn.id,field.value));
     field.maxLength=2000;
     field.rows=3;
     const submit=action("确认转交", async () => {
@@ -154,13 +158,14 @@
         if(ctrl !== inflight) return;
         slot.cursor=data.cursor;
         turn.sent=true;
+        handoffs.delete(turn.id);
         render();
         status.textContent="已转交，请在工作台查看答复。";
       } catch(e) { if(ctrl === inflight) failed(e); }
       finally { if(ctrl === inflight) finish(); }
     },"chat-primary");
     card.append(text("strong","发给"+turn.recipient),text("p","只转交下面的问题。已提交的项目可关联查看，草稿和对话记录不会转交。"),
-      field,submit,button("取消","chat-text",()=>card.remove()));
+      field,submit,button("取消","chat-text",()=>{handoffs.delete(turn.id);card.remove();}));
     reply.append(card);
     field.focus({preventScroll:true});
     scroll(true);
@@ -252,7 +257,7 @@
     slot.cursor=null;
     controls();
     log.replaceChildren(text("p","正在核对当前事项…","chat-wait"));
-    find("[data-agent]").textContent=student ? "按阶段查资料" : "自动识别需求";
+    find("[data-agent]").textContent=routingHint;
     find("[data-mode]").textContent="";
     find("[data-privacy]").textContent="";
     try {
@@ -354,7 +359,10 @@
     try {
       const data=await api("clear",{},ctrl);
       if(ctrl!==inflight)return;
-      current.turns=[];current.cursor=data.cursor;render();
+      current.turns.forEach(turn=>handoffs.delete(turn.id));
+      current.turns=[];current.cursor=data.cursor;
+      find("[data-agent]").textContent=routingHint;
+      render();
       input.focus({preventScroll:true});
     } catch(e){if(ctrl===inflight)failed(e);}
     finally{if(ctrl===inflight)finish();}
@@ -415,9 +423,14 @@
   }
   function show(origin) {
     previous=origin;
+    // Restore the normal layout before focusing the composer, even if the
+    // comparison belongs to a different task.
+    layoutRoot?.querySelector(".as-split [data-split]")?.click();
     if(collapsed){
-      collapsed=false;layout();load();
+      collapsed=false;layout();
+      if(!inflight)load();
     }
+    fit();
     if(project && !mobile.matches && (rail.getBoundingClientRect().bottom>innerHeight || rail.getBoundingClientRect().top>innerHeight/2))
       rail.scrollIntoView({block:"start"});
     input.focus({preventScroll:true});
@@ -454,7 +467,9 @@
     context.onchange=()=>{
       const slot=slots[Number(context.value)];
       select(slot);
-      if(!mobile.matches)slot.button?.closest(".task,.chapter").scrollIntoView({block:"start"});
+      const group=slot.button?.closest(".task,.chapter");
+      if(group?.matches("details.chapter"))group.open=true;
+      if(!mobile.matches)group?.scrollIntoView({block:"start"});
     };
   }
   const fromHash=()=>slots.find(s=>s.button?.closest(".task,.chapter").id===location.hash.slice(1));

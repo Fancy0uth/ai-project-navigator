@@ -39,6 +39,8 @@ def _endpoint():
         if not url.hostname or url.port == 0 or url.path.startswith("//"):
             return None
         if url.scheme == "https":
+            if url.hostname == "api.openai.com" and url.path in ("", "/"):
+                return url._replace(path="/v1")
             return url
         if (
             settings.PILOT_CHAT_ALLOW_LOOPBACK_HTTP
@@ -92,12 +94,21 @@ def _body(url, messages, max_tokens, streaming, json_object=False):
             raise ProviderError("对话内容格式有误，请重试。")
         # No user names, database identifiers, tools or reasoning fields from message objects.
         clean.append({"role": message["role"], "content": text})
+    model = settings.PILOT_CHAT_MODEL.strip()
     payload = {
-        "model": settings.PILOT_CHAT_MODEL,
+        "model": model,
         "messages": clean,
         "stream": streaming,
-        "max_tokens": min(max(1, int(max_tokens)), 4096),
     }
+    limit = max(1, int(max_tokens))
+    if url.hostname == "api.openai.com":
+        # OpenAI reasoning models reject max_tokens. Their completion budget
+        # includes reasoning tokens, even for a one-word intent classification.
+        if re.match(r"^(?:o[0-9]+(?:-|$)|gpt-5(?:[.-]|$))", model):
+            limit += 1024
+        payload["max_completion_tokens"] = min(limit, 4096)
+    else:
+        payload["max_tokens"] = min(limit, 4096)
     if url.hostname == "api.deepseek.com":
         payload["thinking"] = {"type": "disabled"}
     if json_object:

@@ -2,7 +2,10 @@
 .project-layout.with-chat { grid-template-columns: minmax(0,1.7fr) minmax(22rem,1fr); }
 .with-chat.chat-closed { grid-template-columns: minmax(0,1fr); }
 .chat-closed .case-stack { grid-template-columns: minmax(0,1.72fr) minmax(18rem,1fr); }
-.with-chat:has(.as-split) .dialogue { display:none; }
+@media screen and (min-width:62rem) {
+  .with-chat:has(.as-split) .dialogue { display:none; }
+  .with-chat:has(.as-split) .case-stack { grid-template-columns:minmax(0,1fr); }
+}
 .dialogue {
   position:sticky; top:1rem; min-width:0; width:100%;
   display:flex; flex-direction:column; height:clamp(23rem,calc(100dvh - var(--rail-top,1rem) - 1rem),46rem);

@@ -50,6 +50,15 @@ async function snap(page,name){
   await wen.setViewportSize({width:1440,height:940});
   await wen.locator("#work").evaluate(n=>n.scrollIntoView());
   await snap(wen,"welcome");
+  // Opening chat from split evidence mode must restore a visible, focused rail.
+  const task=wen.locator(".task").filter({has:wen.locator('[data-assistant][data-kind="support"]')}).first();
+  await task.locator("[data-op=inspect]").click();
+  await task.locator("[data-split]").click();
+  assert.equal(await wen.locator("#dialogue").isVisible(),false);
+  await task.locator("[data-discuss]").click();
+  assert.ok(await wen.locator("#dialogue").isVisible(),"split mode still hides chat");
+  assert.ok(await wen.locator("[data-input]").evaluate(n=>n===document.activeElement));
+  await task.locator("[data-op=inspect]").click();
   await ask(wen,"教室设备怎么协调？",/需要跟进/);
   assert.match(await wen.locator(".reply-meta").first().innerText(),/资源协调/);
   const selector=wen.locator("[data-context]");
@@ -94,10 +103,15 @@ async function snap(page,name){
   await ask(student,"报销补贴最多能领几次？",/资料不足/);
   await student.getByText("转给小亚老师",{exact:true}).last().click();
   await student.locator(".handoff textarea").fill("咨询校内报销");
+  await student.locator("[data-close-chat]").click();
+  await student.locator(".chat-launch").click();
+  await student.getByText("转给小亚老师",{exact:true}).last().click();
+  assert.equal(await student.locator(".handoff textarea").inputValue(),"咨询校内报销");
   await student.locator(".handoff .chat-primary").click();
   await student.locator(".chat-sent").waitFor();
   await student.locator("[data-clear]").click();
   await student.locator(".suggestion").first().waitFor();
+  assert.equal(await student.locator("[data-agent]").innerText(),"按阶段查资料");
   await student.locator("[data-close-chat]").click();
   const xiaoya=await login(browser,"xiaoya");
   await xiaoya.locator(".inquiry-item summary").first().click();

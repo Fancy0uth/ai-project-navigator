@@ -1,8 +1,11 @@
+import json
+
 from django.contrib.auth.models import AnonymousUser, Group, User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from . import chat_agents, chat_context
 from .core import DemoAccount
 from .knowledge import is_policy_question, retrieve, revision
 from .knowledge_models import KnowledgeDocument
@@ -162,6 +165,53 @@ class KnowledgeTests(TestCase):
                 self.assertIn(quote, hits[0]["text"])
         self.assertEqual(retrieve(self.student, "draft", "住宿费用报销需要几天？"), [])
         self.assertEqual(retrieve(self.student, "draft", "资助最晚几号申请？"), [])
+
+    def test_generic_attachment_hits_do_not_hide_current_application_state(self):
+        missing = "草稿中还缺团队材料。"
+        data = {
+            "title": "入孵申请",
+            "sources": [
+                {"label": chat_context.GUIDE + "当前材料与下一步", "text": missing},
+                {"label": chat_context.GUIDE + "上传格式", "text": chat_context.UPLOADS},
+            ],
+        }
+        refs, _ = chat_agents.student_evidence(self.demo_student, "draft", data, "现在要上传哪些材料？", [])
+        self.assertIn(missing, [ref["text"] for ref in refs[:2]])
+        refs, _ = chat_agents.student_evidence(
+            self.demo_student, "draft", data, "文件格式和大小有什么要求？", []
+        )
+        self.assertIn("12 MB", refs[0]["text"])
+        self.assertNotIn("入孵申请材料", str(refs[:2]))
+        self.assertNotIn("入孵申请材料", str(retrieve(self.demo_student, "draft", "上传文件大小要求？")))
+
+    def test_eligibility_and_deposit_need_their_own_sources(self):
+        self.change(self.save("入孵申请必须提交团队资料，材料见附件。"))
+        data = {
+            "title": "入孵申请",
+            "sources": [{"label": chat_context.GUIDE + "当前材料与下一步", "text": chat_context.APPLY}],
+        }
+        for question in ("入孵申请需要押金吗？", "休学期间可以提交入孵申请吗？", "外校学生可以申请入孵吗？"):
+            with self.subTest(q=question):
+                refs, policy = chat_agents.student_evidence(self.student, "draft", data, question, [])
+                self.assertTrue(policy)
+                self.assertEqual(refs, [])
+        self.change(self.save("入孵时缴纳保证金 300 元。", title="押金说明"))
+        refs, _ = chat_agents.student_evidence(self.student, "draft", data, "申请入孵的押金多少钱？", [])
+        self.assertEqual(len(refs), 1)
+        self.assertIn("300 元", refs[0]["text"])
+
+    def test_verified_quote_preserves_units(self):
+        quote = "每份文件最多 12 MB，须在 7 个工作日内提交。"
+        sources = [{"label": "资料", "text": quote}]
+
+        def verify(answer):
+            raw = json.dumps({"answer": answer, "references": [{"n": 1, "quote": quote}]})
+            return chat_agents.verified_answer(raw, sources)
+
+        self.assertIsNotNone(verify("请在 7 工作日内上传，文件不得超过 12MB。"))
+        self.assertIsNone(verify("每份文件最多 12 GB。"))
+        self.assertIsNone(verify("提交期限为 7 天。"))
+        self.assertIsNone(verify("请在 12 个工作日内上传不超过 7 MB 的文件。"))
 
     def test_uploads_partial_pdf_and_readable_text(self):
         partial = self.save(file=pdf([None, b"Rooftop protocol"]))
